@@ -428,6 +428,30 @@ serve(async (req) => {
             }
         }
 
+        // 0.9. Mandatory Order Integrity Gate: Verify order exists and has at least 1 product in order_items
+        if (orderId) {
+            const { data: existingOrder } = await supabase
+                .from("orders")
+                .select("id, total_amount, customer_email, status")
+                .eq("id", orderId)
+                .maybeSingle();
+
+            if (!existingOrder) {
+                throw new Error("Order not found or invalid order reference.");
+            }
+
+            const { data: existingOrderItems } = await supabase
+                .from("order_items")
+                .select("id, unit_price, price_at_time, quantity")
+                .eq("order_id", orderId);
+
+            if (!existingOrderItems || existingOrderItems.length === 0) {
+                // Clean up empty/invalid ghost order so it never pollutes the admin dashboard
+                await supabase.from("orders").delete().eq("id", orderId);
+                throw new Error("Invalid order: Order contains no products and cannot be processed.");
+            }
+        }
+
         // 1. Handle Free Orders ($0) regardless of gateway (with server-side verification)
         if (amount <= 0) {
             if (!orderId) {
@@ -450,26 +474,18 @@ serve(async (req) => {
                 hasValidActiveCoupon = Boolean(activeCoupons && activeCoupons.length > 0);
             }
 
+            const { data: dbItems } = await supabase
+                .from("order_items")
+                .select("unit_price, price_at_time, quantity")
+                .eq("order_id", orderId);
+
+            if (!dbItems || dbItems.length === 0) {
+                await supabase.from("orders").delete().eq("id", orderId);
+                throw new Error("Cannot complete a free order without valid products.");
+            }
+
             if (!hasValidActiveCoupon) {
-                const { data: dbOrder } = await supabase
-                    .from("orders")
-                    .select("total_amount")
-                    .eq("id", orderId)
-                    .maybeSingle();
-
-                const { data: dbItems } = await supabase
-                    .from("order_items")
-                    .select("unit_price, quantity")
-                    .eq("order_id", orderId);
-
-                const itemsSubtotal = (dbItems || []).reduce(
-                    (sum: number, item: any) => sum + Number(item.unit_price || 0) * Number(item.quantity || 1),
-                    0
-                );
-
-                if ((dbOrder && Number(dbOrder.total_amount) > 0) || itemsSubtotal > 0) {
-                    throw new Error("Order requires payment and cannot be completed as a free order without a valid coupon.");
-                }
+                throw new Error("Order requires payment and cannot be completed as a free order without a valid active coupon.");
             }
 
             let productDiscount = 0;
@@ -1176,8 +1192,32 @@ serve(async (req) => {
 
         // 3.7. 3thix Payment Processing (pay.3thix.com)
         if (provider === "thix") {
-            const effectiveIntentId = paymentIntentId || body.intentId || sourceId || "";
+            const effectiveIntentId = String(paymentIntentId || body.intentId || sourceId || "").trim();
+            if (!effectiveIntentId) {
+                throw new Error("Missing 3thix payment verification identifier.");
+            }
             console.log(`👉 [3thix] Processing payment confirmation for order ${orderId}, intent: ${effectiveIntentId}`);
+
+            // Server-side verification with pay.3thix.com when a numeric/UUID payment ID is provided
+            let effectiveThixKey = thixClientIdEnv || "thx_live_pk_60ca8d826c67c81476b612646c3030a0ff337b24";
+            try {
+                const { data: sData } = await supabase.from("app_settings").select("value").eq("key", "payment_thix_config").maybeSingle();
+                if (sData?.value) {
+                    const parsed = JSON.parse(sData.value);
+                    if (parsed.clientId) effectiveThixKey = parsed.clientId.trim();
+                }
+            } catch (_) {}
+
+            if (/^\d+$/.test(effectiveIntentId)) {
+                const verifyRes = await fetch(`https://pay.3thix.com/api/payments/${encodeURIComponent(effectiveIntentId)}/sync`, {
+                    method: "POST",
+                    headers: { "x-api-key": effectiveThixKey },
+                });
+                const verifyData = await verifyRes.json().catch(() => ({}));
+                if (!verifyRes.ok || verifyData?.status !== "SUCCEEDED") {
+                    throw new Error("Payment has not been confirmed as succeeded by the payment processor.");
+                }
+            }
 
             await completeSuccessfulOrder("thix", effectiveIntentId);
 

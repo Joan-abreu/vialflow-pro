@@ -67,7 +67,33 @@ serve(async (req) => {
                 throw new Error("Invalid card payload provided");
             }
 
-            const cleanedNumber = cardPayload.cardNumber.replace(/\D/g, "");
+            const cleanedNumber = String(cardPayload.cardNumber).replace(/\D/g, "");
+            if (!/^\d{13,19}$/.test(cleanedNumber)) {
+                throw new Error("Invalid credit card number format");
+            }
+
+            // Verify order exists, has a positive total, valid email, and contains products
+            const { data: targetOrder } = await supabase
+                .from("orders")
+                .select("id, total_amount, customer_email")
+                .eq("id", orderId)
+                .maybeSingle();
+
+            if (!targetOrder || Number(targetOrder.total_amount || 0) <= 0) {
+                throw new Error("Cannot vault payment for an empty or zero-amount order");
+            }
+
+            const { data: targetItems } = await supabase
+                .from("order_items")
+                .select("id")
+                .eq("order_id", orderId)
+                .limit(1);
+
+            if (!targetItems || targetItems.length === 0) {
+                await supabase.from("orders").delete().eq("id", orderId);
+                throw new Error("Cannot vault payment for an order with no products");
+            }
+
             const last4 = cleanedNumber.slice(-4) || "0000";
             const cardBrand = detectCardBrand(cleanedNumber);
 

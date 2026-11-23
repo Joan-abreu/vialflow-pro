@@ -716,6 +716,19 @@ const UniversalCheckout = ({
 
     // Helper: Create draft order in Supabase
     const createDraftOrder = async (): Promise<string> => {
+        if (!items || items.length === 0) {
+            throw new Error("Your cart is empty. Please add products before placing an order.");
+        }
+
+        const effectiveEmail = (user ? user.email : addressState.email || "").trim();
+        if (!effectiveEmail || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(effectiveEmail)) {
+            throw new Error("Please enter a valid email address before proceeding.");
+        }
+
+        if (!addressState.full_name?.trim() || !addressState.line1?.trim() || !addressState.city?.trim() || !addressState.postal_code?.trim()) {
+            throw new Error("Please complete your full name and shipping address before proceeding.");
+        }
+
         let orderUserId = user?.id || null;
 
         if (user && saveAddress) {
@@ -1644,7 +1657,7 @@ const UniversalCheckout = ({
                                 <Button 
                                     className="w-full py-6 text-lg font-bold bg-green-600 hover:bg-green-700 text-white shadow-lg transition-all"
                                     onClick={() => handleProcessPayment()}
-                                    disabled={loading || isResearchAckIncomplete}
+                                    disabled={loading || isCalculating || items.length === 0 || !shippingService || shippingCost === undefined || isResearchAckIncomplete}
                                 >
                                     {loading ? (
                                         <Loader2 className="h-5 w-5 animate-spin mr-2" />

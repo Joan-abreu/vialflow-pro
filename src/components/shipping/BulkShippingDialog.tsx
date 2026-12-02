@@ -178,7 +178,7 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
         try {
             const { data } = await supabase
                 .from("carrier_settings")
-                .select("carrier, shipper_name, default_service_code, config")
+                .select("carrier, shipper_name, shipper_address, shipper_phone, shipper_email, default_service_code, config")
                 .eq("is_active", true);
 
             setAvailableCarriers(data || []);
@@ -305,21 +305,29 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
             setItemsState([...updatedState]);
 
             try {
+                const activeCarrierConfig = availableCarriers.find(
+                    (c: any) => c.carrier?.toUpperCase() === selectedCarrier.toUpperCase()
+                );
+                const configuredAddr = activeCarrierConfig?.shipper_address;
+                const resolvedShipper = {
+                    name: activeCarrierConfig?.shipper_name || DEFAULT_SHIPPER.name,
+                    phone: activeCarrierConfig?.shipper_phone || DEFAULT_SHIPPER.phone,
+                    email: activeCarrierConfig?.shipper_email || "sales@livwellresearchlabs.com",
+                    address: {
+                        line1: configuredAddr?.line1 || DEFAULT_SHIPPER.address.line1,
+                        city: configuredAddr?.city || DEFAULT_SHIPPER.address.city,
+                        state: configuredAddr?.state || configuredAddr?.state_code || DEFAULT_SHIPPER.address.state,
+                        zip: configuredAddr?.zip || configuredAddr?.postal_code || DEFAULT_SHIPPER.address.zip,
+                        country: configuredAddr?.country || configuredAddr?.country_code || "US",
+                    },
+                };
+
                 const { data, error } = await supabase.functions.invoke("shipping", {
                     body: {
                         carrier: selectedCarrier,
                         action: "get_rates",
                         data: {
-                            shipper: {
-                                name: DEFAULT_SHIPPER.name,
-                                address: {
-                                    line1: DEFAULT_SHIPPER.address.line1,
-                                    city: DEFAULT_SHIPPER.address.city,
-                                    state: DEFAULT_SHIPPER.address.state,
-                                    zip: DEFAULT_SHIPPER.address.zip,
-                                    country: "US",
-                                },
-                            },
+                            shipper: resolvedShipper,
                             recipient: {
                                 name: item.order.customer_profile?.full_name || item.order.customer_name || (item.order.shipping_address as any)?.full_name || (item.order.shipping_address as any)?.name || (item.order.customer_email ? item.order.customer_email.split('@')[0] : "Customer"),
                                 phone: (item.order.shipping_address as any)?.phone || "",
@@ -376,6 +384,23 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
 
         try {
             if (selectedCarrier === "SHIPPO") {
+                const activeCarrierConfig = availableCarriers.find(
+                    (c: any) => c.carrier?.toUpperCase() === "SHIPPO"
+                );
+                const configuredAddr = activeCarrierConfig?.shipper_address;
+                const resolvedShipper = {
+                    name: activeCarrierConfig?.shipper_name || DEFAULT_SHIPPER.name,
+                    phone: activeCarrierConfig?.shipper_phone || DEFAULT_SHIPPER.phone,
+                    email: activeCarrierConfig?.shipper_email || "sales@livwellresearchlabs.com",
+                    address: {
+                        line1: configuredAddr?.line1 || DEFAULT_SHIPPER.address.line1,
+                        city: configuredAddr?.city || DEFAULT_SHIPPER.address.city,
+                        state: configuredAddr?.state || configuredAddr?.state_code || DEFAULT_SHIPPER.address.state,
+                        zip: configuredAddr?.zip || configuredAddr?.postal_code || DEFAULT_SHIPPER.address.zip,
+                        country: configuredAddr?.country || configuredAddr?.country_code || "US",
+                    },
+                };
+
                 // Call single-request Shippo Batches API (POST /v1/batches and /v1/batches/{id}/purchase)
                 // This executes ONE single credit card transaction for the entire batch
                 const { data, error } = await supabase.functions.invoke("shipping", {
@@ -394,10 +419,7 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                                     phone: (item.order.shipping_address as any)?.phone || "",
                                     address: item.order.shipping_address || {},
                                 },
-                                shipper: {
-                                    name: DEFAULT_SHIPPER.name,
-                                    address: DEFAULT_SHIPPER.address,
-                                }
+                                shipper: resolvedShipper,
                             }))
                         }
                     }
@@ -521,310 +543,310 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
 
     return (
         <>
-        <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2 text-xl">
-                        <Truck className="h-5 w-5 text-primary" />
-                        Bulk Shipping Labels ({orders.length} Orders)
-                    </DialogTitle>
-                    <DialogDescription>
-                        Generate and purchase shipping labels in bulk via Shippo Batch API (Single Credit Card Charge & Combined PDF).
-                    </DialogDescription>
-                </DialogHeader>
+            <Dialog open={open} onOpenChange={onOpenChange}>
+                <DialogContent className="max-w-5xl max-h-[90vh] flex flex-col">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2 text-xl">
+                            <Truck className="h-5 w-5 text-primary" />
+                            Bulk Shipping Labels ({orders.length} Orders)
+                        </DialogTitle>
+                        <DialogDescription>
+                            Generate and purchase shipping labels in bulk via Shippo Batch API (Single Credit Card Charge & Combined PDF).
+                        </DialogDescription>
+                    </DialogHeader>
 
-                <div className="flex items-center justify-between gap-4 py-2 border-b">
-                    <div className="flex items-center gap-3">
-                        <span className="text-sm font-medium">Carrier Account:</span>
-                        <Select value={selectedCarrier} onValueChange={setSelectedCarrier} disabled={isProcessing}>
-                            <SelectTrigger className="w-[180px] h-8 text-xs">
-                                <SelectValue placeholder="Select Carrier" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="SHIPPO">Shippo (Multi-carrier Batch)</SelectItem>
-                                <SelectItem value="UPS">UPS Direct</SelectItem>
-                                <SelectItem value="FEDEX">FedEx Direct</SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    <div className="text-right">
-                        <span className="text-xs text-muted-foreground block">Total Batch Estimate</span>
-                        <span className="text-lg font-bold text-green-600">${totalBatchCost.toFixed(2)}</span>
-                    </div>
-                </div>
-
-                {isProcessing && (
-                    <div className="space-y-1.5 py-2">
-                        <div className="flex justify-between text-xs text-muted-foreground">
-                            <span>Processing batch transaction...</span>
-                            <span>{progress}%</span>
+                    <div className="flex items-center justify-between gap-4 py-2 border-b">
+                        <div className="flex items-center gap-3">
+                            <span className="text-sm font-medium">Carrier Account:</span>
+                            <Select value={selectedCarrier} onValueChange={setSelectedCarrier} disabled={isProcessing}>
+                                <SelectTrigger className="w-[180px] h-8 text-xs">
+                                    <SelectValue placeholder="Select Carrier" />
+                                </SelectTrigger>
+                                <SelectContent>
+                                    <SelectItem value="SHIPPO">Shippo (Multi-carrier Batch)</SelectItem>
+                                    <SelectItem value="UPS">UPS Direct</SelectItem>
+                                    <SelectItem value="FEDEX">FedEx Direct</SelectItem>
+                                </SelectContent>
+                            </Select>
                         </div>
-                        <Progress value={progress} className="h-2" />
-                    </div>
-                )}
 
-                {batchPdfUrl && (
-                    <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                            <FileText className="h-5 w-5 text-emerald-600" />
-                            <div>
-                                <h4 className="text-sm font-semibold text-emerald-900">Combined Batch Labels PDF Generated!</h4>
-                                <p className="text-xs text-emerald-700">All labels for this batch have been merged into 1 PDF for quick printing.</p>
+                        <div className="text-right">
+                            <span className="text-xs text-muted-foreground block">Total Batch Estimate</span>
+                            <span className="text-lg font-bold text-green-600">${totalBatchCost.toFixed(2)}</span>
+                        </div>
+                    </div>
+
+                    {isProcessing && (
+                        <div className="space-y-1.5 py-2">
+                            <div className="flex justify-between text-xs text-muted-foreground">
+                                <span>Processing batch transaction...</span>
+                                <span>{progress}%</span>
                             </div>
+                            <Progress value={progress} className="h-2" />
                         </div>
-                        <Button
-                            size="sm"
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 text-xs font-semibold"
-                            onClick={() => window.open(batchPdfUrl, '_blank')}
-                        >
-                            <Printer className="h-4 w-4" />
-                            Open / Print Combined PDF
-                        </Button>
-                    </div>
-                )}
+                    )}
 
-                <div className="flex-1 overflow-y-auto border rounded-md">
-                    <Table>
-                        <TableHeader>
-                            <TableRow className="bg-muted/50 text-xs">
-                                <TableHead>Order</TableHead>
-                                <TableHead>Recipient</TableHead>
-                                <TableHead>Parcels & Presets</TableHead>
-                                <TableHead>Selected Rate</TableHead>
-                                <TableHead>Status</TableHead>
-                                <TableHead className="text-right">Rate Cost</TableHead>
-                            </TableRow>
-                        </TableHeader>
-                        <TableBody>
-                            {itemsState.map((item, idx) => (
-                                <TableRow key={item.order.id} className="text-xs">
-                                    <TableCell className="font-mono">
-                                        #{item.order.id.slice(0, 8)}
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="font-medium">
-                                            {item.order.customer_profile?.full_name || (item.order.shipping_address as any)?.full_name || "Customer"}
-                                        </div>
-                                        <div className="text-[11px] text-muted-foreground">
-                                            {(item.order.shipping_address as any)?.city}, {(item.order.shipping_address as any)?.state}
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        <div className="flex items-center gap-1.5 flex-wrap">
-                                            <div className="space-y-0.5">
-                                                {item.packages.map((pkg, pIdx) => (
-                                                    <Badge key={pIdx} variant="outline" className="text-[10px] font-mono px-1 py-0 mr-1 bg-slate-50">
-                                                        {pkg.weight}lb ({pkg.length}x{pkg.width}x{pkg.height}in)
-                                                    </Badge>
-                                                ))}
+                    {batchPdfUrl && (
+                        <div className="bg-emerald-50 border border-emerald-200 rounded-md p-3 flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <FileText className="h-5 w-5 text-emerald-600" />
+                                <div>
+                                    <h4 className="text-sm font-semibold text-emerald-900">Combined Batch Labels PDF Generated!</h4>
+                                    <p className="text-xs text-emerald-700">All labels for this batch have been merged into 1 PDF for quick printing.</p>
+                                </div>
+                            </div>
+                            <Button
+                                size="sm"
+                                className="bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 text-xs font-semibold"
+                                onClick={() => window.open(batchPdfUrl, '_blank')}
+                            >
+                                <Printer className="h-4 w-4" />
+                                Open / Print Combined PDF
+                            </Button>
+                        </div>
+                    )}
+
+                    <div className="flex-1 overflow-y-auto border rounded-md">
+                        <Table>
+                            <TableHeader>
+                                <TableRow className="bg-muted/50 text-xs">
+                                    <TableHead>Order</TableHead>
+                                    <TableHead>Recipient</TableHead>
+                                    <TableHead>Parcels & Presets</TableHead>
+                                    <TableHead>Selected Rate</TableHead>
+                                    <TableHead>Status</TableHead>
+                                    <TableHead className="text-right">Rate Cost</TableHead>
+                                </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                                {itemsState.map((item, idx) => (
+                                    <TableRow key={item.order.id} className="text-xs">
+                                        <TableCell className="font-mono">
+                                            #{item.order.id.slice(0, 8)}
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="font-medium">
+                                                {item.order.customer_profile?.full_name || (item.order.shipping_address as any)?.full_name || "Customer"}
                                             </div>
+                                            <div className="text-[11px] text-muted-foreground">
+                                                {(item.order.shipping_address as any)?.city}, {(item.order.shipping_address as any)?.state}
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            <div className="flex items-center gap-1.5 flex-wrap">
+                                                <div className="space-y-0.5">
+                                                    {item.packages.map((pkg, pIdx) => (
+                                                        <Badge key={pIdx} variant="outline" className="text-[10px] font-mono px-1 py-0 mr-1 bg-slate-50">
+                                                            {pkg.weight}lb ({pkg.length}x{pkg.width}x{pkg.height}in)
+                                                        </Badge>
+                                                    ))}
+                                                </div>
 
-                                            {item.isDbPreset ? (
-                                                <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1 px-1.5 py-0 h-5">
-                                                    <Database className="h-3 w-3" /> DB Preset
-                                                </Badge>
-                                            ) : (
-                                                <Badge
-                                                    variant="outline"
-                                                    className="text-[10px] bg-amber-50 text-amber-800 border-amber-200 cursor-pointer hover:bg-amber-100 flex items-center gap-1 px-1.5 py-0 h-5"
+                                                {item.isDbPreset ? (
+                                                    <Badge variant="outline" className="text-[10px] bg-emerald-50 text-emerald-700 border-emerald-200 flex items-center gap-1 px-1.5 py-0 h-5">
+                                                        <Database className="h-3 w-3" /> DB Preset
+                                                    </Badge>
+                                                ) : (
+                                                    <Badge
+                                                        variant="outline"
+                                                        className="text-[10px] bg-amber-50 text-amber-800 border-amber-200 cursor-pointer hover:bg-amber-100 flex items-center gap-1 px-1.5 py-0 h-5"
+                                                        onClick={() => handleOpenEdit(idx)}
+                                                        title="Click to edit and save default box preset for this product/quantity combo"
+                                                    >
+                                                        Set Default Preset
+                                                    </Badge>
+                                                )}
+
+                                                <Button
+                                                    variant="ghost"
+                                                    size="icon"
+                                                    className="h-6 w-6 text-muted-foreground hover:text-foreground"
                                                     onClick={() => handleOpenEdit(idx)}
-                                                    title="Click to edit and save default box preset for this product/quantity combo"
+                                                    disabled={isProcessing || item.status === 'success'}
+                                                    title="Edit box dimensions & weight"
                                                 >
-                                                    Set Default Preset
+                                                    <Edit2 className="h-3 w-3" />
+                                                </Button>
+                                            </div>
+                                        </TableCell>
+                                        <TableCell>
+                                            {item.rates.length > 0 ? (
+                                                <Select
+                                                    value={item.selectedRate?.serviceCode || ""}
+                                                    onValueChange={(val) => {
+                                                        const matched = item.rates.find(r => r.serviceCode === val);
+                                                        if (matched) {
+                                                            item.selectedRate = matched;
+                                                            setItemsState([...itemsState]);
+                                                        }
+                                                    }}
+                                                    disabled={isProcessing || item.status === 'success'}
+                                                >
+                                                    <SelectTrigger className="w-[180px] h-7 text-[11px]">
+                                                        <SelectValue placeholder="Select Service" />
+                                                    </SelectTrigger>
+                                                    <SelectContent>
+                                                        {item.rates.map((rate, rIdx) => (
+                                                            <SelectItem key={rIdx} value={rate.serviceCode} className="text-xs">
+                                                                {rate.serviceName} (${rate.cost.toFixed(2)})
+                                                            </SelectItem>
+                                                        ))}
+                                                    </SelectContent>
+                                                </Select>
+                                            ) : (
+                                                <span className="text-muted-foreground italic">USPS Ground Advantage (Default)</span>
+                                            )}
+                                        </TableCell>
+                                        <TableCell>
+                                            {item.status === 'idle' && <Badge variant="secondary">Ready</Badge>}
+                                            {item.status === 'rating' && (
+                                                <Badge variant="outline" className="animate-pulse bg-blue-50 text-blue-700">
+                                                    <Loader2 className="h-3 w-3 animate-spin mr-1" /> Rating...
                                                 </Badge>
                                             )}
-
-                                            <Button
-                                                variant="ghost"
-                                                size="icon"
-                                                className="h-6 w-6 text-muted-foreground hover:text-foreground"
-                                                onClick={() => handleOpenEdit(idx)}
-                                                disabled={isProcessing || item.status === 'success'}
-                                                title="Edit box dimensions & weight"
-                                            >
-                                                <Edit2 className="h-3 w-3" />
-                                            </Button>
-                                        </div>
-                                    </TableCell>
-                                    <TableCell>
-                                        {item.rates.length > 0 ? (
-                                            <Select
-                                                value={item.selectedRate?.serviceCode || ""}
-                                                onValueChange={(val) => {
-                                                    const matched = item.rates.find(r => r.serviceCode === val);
-                                                    if (matched) {
-                                                        item.selectedRate = matched;
-                                                        setItemsState([...itemsState]);
-                                                    }
-                                                }}
-                                                disabled={isProcessing || item.status === 'success'}
-                                            >
-                                                <SelectTrigger className="w-[180px] h-7 text-[11px]">
-                                                    <SelectValue placeholder="Select Service" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    {item.rates.map((rate, rIdx) => (
-                                                        <SelectItem key={rIdx} value={rate.serviceCode} className="text-xs">
-                                                            {rate.serviceName} (${rate.cost.toFixed(2)})
-                                                        </SelectItem>
-                                                    ))}
-                                                </SelectContent>
-                                            </Select>
-                                        ) : (
-                                            <span className="text-muted-foreground italic">USPS Ground Advantage (Default)</span>
-                                        )}
-                                    </TableCell>
-                                    <TableCell>
-                                        {item.status === 'idle' && <Badge variant="secondary">Ready</Badge>}
-                                        {item.status === 'rating' && (
-                                            <Badge variant="outline" className="animate-pulse bg-blue-50 text-blue-700">
-                                                <Loader2 className="h-3 w-3 animate-spin mr-1" /> Rating...
-                                            </Badge>
-                                        )}
-                                        {item.status === 'rated' && <Badge variant="outline" className="bg-emerald-50 text-emerald-700">Rated</Badge>}
-                                        {item.status === 'purchasing' && (
-                                            <Badge variant="outline" className="animate-pulse bg-purple-50 text-purple-700">
-                                                <Loader2 className="h-3 w-3 animate-spin mr-1" /> Purchasing...
-                                            </Badge>
-                                        )}
-                                        {item.status === 'success' && (
-                                            <div className="flex items-center gap-1.5">
-                                                <Badge variant="secondary" className="bg-green-100 text-green-800">
-                                                    ✓ Label Created
+                                            {item.status === 'rated' && <Badge variant="outline" className="bg-emerald-50 text-emerald-700">Rated</Badge>}
+                                            {item.status === 'purchasing' && (
+                                                <Badge variant="outline" className="animate-pulse bg-purple-50 text-purple-700">
+                                                    <Loader2 className="h-3 w-3 animate-spin mr-1" /> Purchasing...
                                                 </Badge>
-                                                {item.createdShipment?.labelUrl && (
-                                                    <a href={item.createdShipment.labelUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline inline-flex items-center">
-                                                        <ExternalLink className="h-3.5 w-3.5" />
-                                                    </a>
-                                                )}
-                                            </div>
-                                        )}
-                                        {item.status === 'error' && (
-                                            <Badge variant="destructive" title={item.errorMessage} className="cursor-help">
-                                                Error
-                                            </Badge>
-                                        )}
-                                    </TableCell>
-                                    <TableCell className="text-right font-medium">
-                                        {item.selectedRate ? `$${item.selectedRate.cost.toFixed(2)}` : "-"}
-                                    </TableCell>
-                                </TableRow>
-                            ))}
-                        </TableBody>
-                    </Table>
-                </div>
+                                            )}
+                                            {item.status === 'success' && (
+                                                <div className="flex items-center gap-1.5">
+                                                    <Badge variant="secondary" className="bg-green-100 text-green-800">
+                                                        ✓ Label Created
+                                                    </Badge>
+                                                    {item.createdShipment?.labelUrl && (
+                                                        <a href={item.createdShipment.labelUrl} target="_blank" rel="noopener noreferrer" className="text-blue-600 hover:underline inline-flex items-center">
+                                                            <ExternalLink className="h-3.5 w-3.5" />
+                                                        </a>
+                                                    )}
+                                                </div>
+                                            )}
+                                            {item.status === 'error' && (
+                                                <Badge variant="destructive" title={item.errorMessage} className="cursor-help">
+                                                    Error
+                                                </Badge>
+                                            )}
+                                        </TableCell>
+                                        <TableCell className="text-right font-medium">
+                                            {item.selectedRate ? `$${item.selectedRate.cost.toFixed(2)}` : "-"}
+                                        </TableCell>
+                                    </TableRow>
+                                ))}
+                            </TableBody>
+                        </Table>
+                    </div>
 
-                <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 pt-2 border-t">
-                    <div className="flex items-center gap-2">
-                        {(batchPdfUrl || successLabels.length > 0) && (
-                            <Button variant="outline" size="sm" onClick={handlePrintAllLabels} className="flex items-center gap-1.5 text-xs font-medium">
-                                <Printer className="h-4 w-4 text-primary" />
-                                Print Combined Labels PDF ({successLabels.length})
+                    <DialogFooter className="flex items-center justify-between sm:justify-between gap-2 pt-2 border-t">
+                        <div className="flex items-center gap-2">
+                            {(batchPdfUrl || successLabels.length > 0) && (
+                                <Button variant="outline" size="sm" onClick={handlePrintAllLabels} className="flex items-center gap-1.5 text-xs font-medium">
+                                    <Printer className="h-4 w-4 text-primary" />
+                                    Print Combined Labels PDF ({successLabels.length})
+                                </Button>
+                            )}
+                        </div>
+
+                        <div className="flex items-center gap-2">
+                            <Button
+                                variant="secondary"
+                                onClick={handleFetchAllRates}
+                                disabled={isProcessing}
+                            >
+                                {isProcessing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Package className="h-4 w-4 mr-2" />}
+                                1. Calculate All Rates
                             </Button>
-                        )}
+                            <Button
+                                variant="default"
+                                onClick={handlePurchaseAllLabels}
+                                disabled={isProcessing || itemsState.length === 0}
+                                className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium"
+                            >
+                                {isProcessing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Truck className="h-4 w-4 mr-2" />}
+                                2. Purchase All Labels (Single Batch Charge)
+                            </Button>
+                        </div>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Edit Package Modal */}
+            <Dialog open={editingIndex !== null} onOpenChange={(val) => !val && setEditingIndex(null)}>
+                <DialogContent className="max-w-md">
+                    <DialogHeader>
+                        <DialogTitle className="flex items-center gap-2">
+                            <Package className="h-5 w-5 text-primary" />
+                            Edit Package Box & Weight
+                        </DialogTitle>
+                        <DialogDescription>
+                            Set parcel dimensions for Order #{editingIndex !== null ? itemsState[editingIndex]?.order.id.slice(0, 8) : ""}
+                        </DialogDescription>
+                    </DialogHeader>
+
+                    <div className="space-y-4 py-2">
+                        <div className="space-y-1.5">
+                            <Label className="text-xs font-semibold">Weight (lb)</Label>
+                            <Input
+                                type="number"
+                                step="0.1"
+                                value={editWeight}
+                                onChange={(e) => setEditWeight(e.target.value)}
+                                placeholder="e.g. 0.5"
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-3">
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-semibold">Length (in)</Label>
+                                <Input
+                                    type="number"
+                                    step="0.5"
+                                    value={editLength}
+                                    onChange={(e) => setEditLength(e.target.value)}
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-semibold">Width (in)</Label>
+                                <Input
+                                    type="number"
+                                    step="0.5"
+                                    value={editWidth}
+                                    onChange={(e) => setEditWidth(e.target.value)}
+                                />
+                            </div>
+                            <div className="space-y-1.5">
+                                <Label className="text-xs font-semibold">Height (in)</Label>
+                                <Input
+                                    type="number"
+                                    step="0.5"
+                                    value={editHeight}
+                                    onChange={(e) => setEditHeight(e.target.value)}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-2 border-t">
+                            <Checkbox
+                                id="saveDbPreset"
+                                checked={saveDbPresetToggle}
+                                onCheckedChange={(checked) => setSaveDbPresetToggle(!!checked)}
+                            />
+                            <Label htmlFor="saveDbPreset" className="text-xs cursor-pointer leading-tight">
+                                Save as default preset in Database for this Product + Quantity
+                            </Label>
+                        </div>
                     </div>
 
-                    <div className="flex items-center gap-2">
-                        <Button
-                            variant="secondary"
-                            onClick={handleFetchAllRates}
-                            disabled={isProcessing}
-                        >
-                            {isProcessing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Package className="h-4 w-4 mr-2" />}
-                            1. Calculate All Rates
+                    <DialogFooter className="gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setEditingIndex(null)}>
+                            Cancel
                         </Button>
-                        <Button
-                            variant="default"
-                            onClick={handlePurchaseAllLabels}
-                            disabled={isProcessing || itemsState.length === 0}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-medium"
-                        >
-                            {isProcessing ? <Loader2 className="h-4 w-4 animate-spin mr-2" /> : <Truck className="h-4 w-4 mr-2" />}
-                            2. Purchase All Labels (Single Batch Charge)
+                        <Button variant="default" size="sm" onClick={handleSaveEdit}>
+                            Save Package
                         </Button>
-                    </div>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
-
-        {/* Edit Package Modal */}
-        <Dialog open={editingIndex !== null} onOpenChange={(val) => !val && setEditingIndex(null)}>
-            <DialogContent className="max-w-md">
-                <DialogHeader>
-                    <DialogTitle className="flex items-center gap-2">
-                        <Package className="h-5 w-5 text-primary" />
-                        Edit Package Box & Weight
-                    </DialogTitle>
-                    <DialogDescription>
-                        Set parcel dimensions for Order #{editingIndex !== null ? itemsState[editingIndex]?.order.id.slice(0, 8) : ""}
-                    </DialogDescription>
-                </DialogHeader>
-
-                <div className="space-y-4 py-2">
-                    <div className="space-y-1.5">
-                        <Label className="text-xs font-semibold">Weight (lb)</Label>
-                        <Input
-                            type="number"
-                            step="0.1"
-                            value={editWeight}
-                            onChange={(e) => setEditWeight(e.target.value)}
-                            placeholder="e.g. 0.5"
-                        />
-                    </div>
-
-                    <div className="grid grid-cols-3 gap-3">
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">Length (in)</Label>
-                            <Input
-                                type="number"
-                                step="0.5"
-                                value={editLength}
-                                onChange={(e) => setEditLength(e.target.value)}
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">Width (in)</Label>
-                            <Input
-                                type="number"
-                                step="0.5"
-                                value={editWidth}
-                                onChange={(e) => setEditWidth(e.target.value)}
-                            />
-                        </div>
-                        <div className="space-y-1.5">
-                            <Label className="text-xs font-semibold">Height (in)</Label>
-                            <Input
-                                type="number"
-                                step="0.5"
-                                value={editHeight}
-                                onChange={(e) => setEditHeight(e.target.value)}
-                            />
-                        </div>
-                    </div>
-
-                    <div className="flex items-center gap-2 pt-2 border-t">
-                        <Checkbox
-                            id="saveDbPreset"
-                            checked={saveDbPresetToggle}
-                            onCheckedChange={(checked) => setSaveDbPresetToggle(!!checked)}
-                        />
-                        <Label htmlFor="saveDbPreset" className="text-xs cursor-pointer leading-tight">
-                            Save as default preset in Database for this Product + Quantity
-                        </Label>
-                    </div>
-                </div>
-
-                <DialogFooter className="gap-2">
-                    <Button variant="outline" size="sm" onClick={() => setEditingIndex(null)}>
-                        Cancel
-                    </Button>
-                    <Button variant="default" size="sm" onClick={handleSaveEdit}>
-                        Save Package
-                    </Button>
-                </DialogFooter>
-            </DialogContent>
-        </Dialog>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
         </>
     );
 };

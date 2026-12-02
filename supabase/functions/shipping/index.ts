@@ -69,6 +69,41 @@ const handler = async (req: Request): Promise<Response> => {
             throw new Error(`Carrier ${carrier} is not configured or not active`);
         }
 
+        // Resolve authoritative shipper address from carrier_settings (fallback to DEFAULT_SHIPPER)
+        const dbShipperAddr = carrierSettings.shipper_address || {};
+        const authoritativeShipper = {
+            name: carrierSettings.shipper_name || DEFAULT_SHIPPER.name,
+            phone: carrierSettings.shipper_phone || DEFAULT_SHIPPER.phone,
+            email: carrierSettings.shipper_email || "sales@livwellresearchlabs.com",
+            address: {
+                line1: dbShipperAddr.line1 || DEFAULT_SHIPPER.address.line1,
+                line2: dbShipperAddr.line2 || "",
+                city: dbShipperAddr.city || DEFAULT_SHIPPER.address.city,
+                state: dbShipperAddr.state || dbShipperAddr.state_code || DEFAULT_SHIPPER.address.state,
+                zip: dbShipperAddr.zip || dbShipperAddr.postal_code || DEFAULT_SHIPPER.address.postal_code,
+                postal_code: dbShipperAddr.postal_code || dbShipperAddr.zip || DEFAULT_SHIPPER.address.postal_code,
+                country: dbShipperAddr.country || dbShipperAddr.country_code || DEFAULT_SHIPPER.address.country,
+            },
+        };
+
+        // Ensure get_rates and create_bulk_shipment always use the configured DB shipper address if present
+        if (data && dbShipperAddr.line1) {
+            if (action === "get_rates" || action === "create_shipment") {
+                data.shipper = {
+                    ...(data.shipper || {}),
+                    ...authoritativeShipper,
+                };
+            } else if (action === "create_bulk_shipment" && Array.isArray(data.items)) {
+                data.items = data.items.map((item: any) => ({
+                    ...item,
+                    shipper: {
+                        ...(item.shipper || {}),
+                        ...authoritativeShipper,
+                    },
+                }));
+            }
+        }
+
         // Get carrier instance
         const carrierInstance = getCarrier(carrier, carrierSettings);
 

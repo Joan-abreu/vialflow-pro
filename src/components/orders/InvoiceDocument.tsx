@@ -21,8 +21,8 @@ export const InvoiceDocument: React.FC<InvoiceDocumentProps> = ({
     companyInfo = {
         name: "Liv Well Research Labs",
         tagline: "Direct Manufacturer of Ultra-Pure Reconstitution Solutions & Research Peptides",
-        addressLine1: "3839 N Andrews Ave",
-        cityStateZip: "Oakland Park, FL 33309, USA",
+        addressLine1: "1348 SW 8th St",
+        cityStateZip: "Pompano Beach, FL 33069, USA",
         email: "sales@livwellresearchlabs.com",
         phone: "1-800-423-8002",
         logoUrl: "/favicon.png",

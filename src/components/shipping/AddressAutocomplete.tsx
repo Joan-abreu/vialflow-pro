@@ -34,6 +34,26 @@ interface NominatimResult {
     };
 }
 
+const US_STATE_ABBREVIATIONS: Record<string, string> = {
+    alabama: "AL", alaska: "AK", arizona: "AZ", arkansas: "AR", california: "CA",
+    colorado: "CO", connecticut: "CT", delaware: "DE", florida: "FL", georgia: "GA",
+    hawaii: "HI", idaho: "ID", illinois: "IL", indiana: "IN", iowa: "IA",
+    kansas: "KS", kentucky: "KY", louisiana: "LA", maine: "ME", maryland: "MD",
+    massachusetts: "MA", michigan: "MI", minnesota: "MN", mississippi: "MS", missouri: "MO",
+    montana: "MT", nebraska: "NE", nevada: "NV", "new hampshire": "NH", "new jersey": "NJ",
+    "new mexico": "NM", "new york": "NY", "north carolina": "NC", "north dakota": "ND", ohio: "OH",
+    oklahoma: "OK", oregon: "OR", pennsylvania: "PA", "rhode island": "RI", "south carolina": "SC",
+    "south dakota": "SD", tennessee: "TN", texas: "TX", utah: "UT", vermont: "VT",
+    virginia: "VA", washington: "WA", "west virginia": "WV", wisconsin: "WI", wyoming: "WY",
+    "district of columbia": "DC", "puerto rico": "PR",
+};
+
+function toStateCode(rawState: string): string {
+    const trimmed = (rawState || "").trim();
+    if (trimmed.length === 2) return trimmed.toUpperCase();
+    return US_STATE_ABBREVIATIONS[trimmed.toLowerCase()] || trimmed.slice(0, 2).toUpperCase();
+}
+
 export const AddressAutocomplete = ({
     value = "",
     onSelectAddress,
@@ -97,11 +117,11 @@ export const AddressAutocomplete = ({
 
     const handleSelect = (suggestion: NominatimResult) => {
         const addr = suggestion.address;
-        
+
         // Map Nominatim fields to our internal format
         const line1 = [addr.house_number, addr.road].filter(Boolean).join(" ");
         const city = addr.city || addr.town || addr.village || "";
-        const state = addr.state || "";
+        const state = toStateCode(addr.state || "");
         const zip = addr.postcode || "";
         const country = "US"; // Force US since results are restricted to US anyway
 
@@ -135,8 +155,8 @@ export const AddressAutocomplete = ({
                     )}
                 </div>
             </PopoverTrigger>
-            <PopoverContent 
-                className="p-0 w-[var(--radix-popover-trigger-width)]" 
+            <PopoverContent
+                className="p-0 w-[var(--radix-popover-trigger-width)]"
                 align="start"
                 onOpenAutoFocus={(e) => e.preventDefault()} // Prevent stealing focus
             >
@@ -149,8 +169,8 @@ export const AddressAutocomplete = ({
                         <CommandGroup>
                             {suggestions.map((suggestion, index) => {
                                 const addr = suggestion.address;
-                                const main = [addr.house_number, addr.road].filter(Boolean).join(" ") || 
-                                             suggestion.display_name.split(',')[0];
+                                const main = [addr.house_number, addr.road].filter(Boolean).join(" ") ||
+                                    suggestion.display_name.split(',')[0];
                                 const details = suggestion.display_name
                                     .replace(main, "")
                                     .replace(/^,\s*/, "")

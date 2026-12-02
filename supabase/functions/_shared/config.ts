@@ -2,10 +2,10 @@ export const DEFAULT_SHIPPER = {
     name: "Liv Well Research Labs",
     phone: "18004238002",
     address: {
-        line1: "3839 N Andrews Ave",
-        city: "Oakland Park",
+        line1: "1348 SW 8th St",
+        city: "Pompano Beach",
         state: "FL",
-        postal_code: "33309",
+        postal_code: "33069",
         country: "US"
     }
 };

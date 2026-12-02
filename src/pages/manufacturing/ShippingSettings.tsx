@@ -73,18 +73,49 @@ const ShippingSettings = () => {
     const updateCarrier = async (carrier: string, updates: Partial<CarrierSettings>) => {
         setSaving(true);
         try {
-            const { error } = await supabase
+            const payload: Record<string, any> = {
+                ...updates,
+                updated_at: new Date().toISOString(),
+            };
+
+            // Normalize shipper_address keys so all shipping dialogs & edge functions read the exact same address
+            if (payload.shipper_address) {
+                const addr = payload.shipper_address;
+                const cleanState = String(addr.state || addr.state_code || "").trim().toUpperCase().slice(0, 2);
+                const cleanZip = String(addr.zip || addr.postal_code || "").trim();
+                const cleanCountry = String(addr.country || addr.country_code || "US").trim().toUpperCase() || "US";
+                payload.shipper_address = {
+                    line1: String(addr.line1 || "").trim(),
+                    line2: String(addr.line2 || "").trim(),
+                    city: String(addr.city || "").trim(),
+                    state: cleanState,
+                    state_code: cleanState,
+                    zip: cleanZip,
+                    postal_code: cleanZip,
+                    country: cleanCountry,
+                    country_code: cleanCountry,
+                };
+            }
+
+            const { data, error } = await supabase
                 .from("carrier_settings")
-                .update(updates)
-                .eq("carrier", carrier);
+                .update(payload)
+                .eq("carrier", carrier)
+                .select();
 
             if (error) throw error;
+            if (!data || data.length === 0) {
+                throw new Error("Could not save changes to database. Please verify your admin permissions.");
+            }
 
+            setCarriers(prev =>
+                prev.map(c => (c.carrier === carrier ? (data[0] as unknown as CarrierSettings) : c))
+            );
             toast.success(`${carrier} settings updated successfully`);
-            fetchCarriers();
+            await fetchCarriers();
         } catch (error: any) {
             console.error("Error updating carrier:", error);
-            toast.error("Failed to update carrier settings");
+            toast.error(error?.message || "Failed to update carrier settings");
         } finally {
             setSaving(false);
         }
@@ -448,6 +479,7 @@ const ShippingSettings = () => {
                                 <Label htmlFor="address_line1">Address Line 1</Label>
                                 <AddressAutocomplete
                                     value={formData.shipper_address?.line1 || ""}
+                                    onChange={(val) => handleAddressChange('line1', val)}
                                     onSelectAddress={(addr) => handleAddressChange(addr)}
                                     placeholder="Start typing your address..."
                                 />
@@ -460,7 +492,7 @@ const ShippingSettings = () => {
                                         id="city"
                                         value={formData.shipper_address?.city || ""}
                                         onChange={(e) => handleAddressChange('city', e.target.value)}
-                                        placeholder="Miami"
+                                        placeholder="Pompano Beach"
                                     />
                                 </div>
 
@@ -468,8 +500,8 @@ const ShippingSettings = () => {
                                     <Label htmlFor="state">State</Label>
                                     <Input
                                         id="state"
-                                        value={formData.shipper_address?.state || ""}
-                                        onChange={(e) => handleAddressChange('state', e.target.value)}
+                                        value={formData.shipper_address?.state || formData.shipper_address?.state_code || ""}
+                                        onChange={(e) => handleAddressChange('state', e.target.value.toUpperCase())}
                                         placeholder="FL"
                                         maxLength={2}
                                     />
@@ -481,9 +513,9 @@ const ShippingSettings = () => {
                                     <Label htmlFor="zip">ZIP Code</Label>
                                     <Input
                                         id="zip"
-                                        value={formData.shipper_address?.zip || ""}
+                                        value={formData.shipper_address?.zip || formData.shipper_address?.postal_code || ""}
                                         onChange={(e) => handleAddressChange('zip', e.target.value)}
-                                        placeholder="33101"
+                                        placeholder="33069"
                                     />
                                 </div>
 
@@ -565,8 +597,8 @@ const ShippingSettings = () => {
                                     <div className="grid grid-cols-2 gap-4">
                                         <div className="space-y-2">
                                             <Label htmlFor="label_format">Default Label Format</Label>
-                                            <Select 
-                                                value={formData.config?.label_file_type || "PDF"} 
+                                            <Select
+                                                value={formData.config?.label_file_type || "PDF"}
                                                 onValueChange={(val) => handleChange('config', { ...formData.config, label_file_type: val })}
                                             >
                                                 <SelectTrigger id="label_format">
@@ -626,9 +658,9 @@ const ShippingSettings = () => {
             <Tabs value={selectedCarrier} onValueChange={setSelectedCarrier}>
                 <TabsList className="w-full flex justify-start overflow-x-auto h-auto p-1 gap-1 bg-muted/50">
                     {carriers.map((carrier) => (
-                        <TabsTrigger 
-                            key={carrier.carrier} 
-                            value={carrier.carrier} 
+                        <TabsTrigger
+                            key={carrier.carrier}
+                            value={carrier.carrier}
                             className="relative px-6 py-2 flex-shrink-0"
                         >
                             {carrier.carrier}
@@ -766,8 +798,8 @@ const ShippingDiagnostics = ({ carriers, onRefresh }: { carriers: CarrierSetting
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <Button 
-                        onClick={runTest} 
+                    <Button
+                        onClick={runTest}
                         disabled={testing}
                         className="w-full"
                     >

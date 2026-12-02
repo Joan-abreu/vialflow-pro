@@ -343,10 +343,11 @@ export function generateInvoiceHtml(
                         #${escapeHtml(invoiceNum)}
                     </div>
                     <div style="margin-top: 8px;">
-                        ${isPaid
-            ? `<span class="badge badge-paid">✓ PAID IN FULL</span>`
-            : `<span class="badge badge-pending">⏳ PENDING PAYMENT</span>`
-        }
+                        ${
+                            isPaid
+                                ? `<span class="badge badge-paid">✓ PAID IN FULL</span>`
+                                : `<span class="badge badge-pending">⏳ PENDING PAYMENT</span>`
+                        }
                     </div>
                     <div style="font-size: 11px; color: #64748b; margin-top: 8px;">
                         <strong>Date:</strong> ${escapeHtml(orderDate)}<br>
@@ -424,22 +425,24 @@ export function generateInvoiceHtml(
                     ${shipping === 0 ? "FREE" : `$${shipping.toFixed(2)}`}
                 </td>
             </tr>
-            ${discount > 0
-            ? `
+            ${
+                discount > 0
+                    ? `
             <tr>
                 <td style="color: #059669; text-align: right;">Discount:</td>
                 <td style="text-align: right; font-weight: 700; color: #059669;">-$${discount.toFixed(2)}</td>
             </tr>`
-            : ""
-        }
-            ${tax > 0
-            ? `
+                    : ""
+            }
+            ${
+                tax > 0
+                    ? `
             <tr>
                 <td style="color: #64748b; text-align: right;">Sales Tax:</td>
                 <td style="text-align: right; font-weight: 700; color: #0f172a;">$${tax.toFixed(2)}</td>
             </tr>`
-            : ""
-        }
+                    : ""
+            }
             <tr style="border-top: 2px solid #0f172a;">
                 <td style="padding-top: 8px; font-weight: 800; font-size: 14px; text-align: right; color: #0f172a;">Total Due:</td>
                 <td style="padding-top: 8px; font-weight: 900; font-size: 16px; text-align: right; color: #2563eb;">

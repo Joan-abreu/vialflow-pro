@@ -117,7 +117,7 @@ export const AddressAutocomplete = ({
 
     const handleSelect = (suggestion: NominatimResult) => {
         const addr = suggestion.address;
-
+        
         // Map Nominatim fields to our internal format
         const line1 = [addr.house_number, addr.road].filter(Boolean).join(" ");
         const city = addr.city || addr.town || addr.village || "";
@@ -155,8 +155,8 @@ export const AddressAutocomplete = ({
                     )}
                 </div>
             </PopoverTrigger>
-            <PopoverContent
-                className="p-0 w-[var(--radix-popover-trigger-width)]"
+            <PopoverContent 
+                className="p-0 w-[var(--radix-popover-trigger-width)]" 
                 align="start"
                 onOpenAutoFocus={(e) => e.preventDefault()} // Prevent stealing focus
             >
@@ -169,8 +169,8 @@ export const AddressAutocomplete = ({
                         <CommandGroup>
                             {suggestions.map((suggestion, index) => {
                                 const addr = suggestion.address;
-                                const main = [addr.house_number, addr.road].filter(Boolean).join(" ") ||
-                                    suggestion.display_name.split(',')[0];
+                                const main = [addr.house_number, addr.road].filter(Boolean).join(" ") || 
+                                             suggestion.display_name.split(',')[0];
                                 const details = suggestion.display_name
                                     .replace(main, "")
                                     .replace(/^,\s*/, "")

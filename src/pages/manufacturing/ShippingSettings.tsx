@@ -597,8 +597,8 @@ const ShippingSettings = () => {
                                     <div className="grid grid-cols-2 gap-4">
                                         <div className="space-y-2">
                                             <Label htmlFor="label_format">Default Label Format</Label>
-                                            <Select
-                                                value={formData.config?.label_file_type || "PDF"}
+                                            <Select 
+                                                value={formData.config?.label_file_type || "PDF"} 
                                                 onValueChange={(val) => handleChange('config', { ...formData.config, label_file_type: val })}
                                             >
                                                 <SelectTrigger id="label_format">
@@ -658,9 +658,9 @@ const ShippingSettings = () => {
             <Tabs value={selectedCarrier} onValueChange={setSelectedCarrier}>
                 <TabsList className="w-full flex justify-start overflow-x-auto h-auto p-1 gap-1 bg-muted/50">
                     {carriers.map((carrier) => (
-                        <TabsTrigger
-                            key={carrier.carrier}
-                            value={carrier.carrier}
+                        <TabsTrigger 
+                            key={carrier.carrier} 
+                            value={carrier.carrier} 
                             className="relative px-6 py-2 flex-shrink-0"
                         >
                             {carrier.carrier}
@@ -798,8 +798,8 @@ const ShippingDiagnostics = ({ carriers, onRefresh }: { carriers: CarrierSetting
                     </CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                    <Button
-                        onClick={runTest}
+                    <Button 
+                        onClick={runTest} 
                         disabled={testing}
                         className="w-full"
                     >

@@ -195,7 +195,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
             bulkItems.forEach((item: any) => {
                 const variantId = item.variant?.id;
                 const config = boxConfigs.find((bc: any) => bc.variant_id === variantId);
-
+                
                 const packsPerBox = config?.packs_per_box || 100;
                 const boxL = Number(config?.box_length) || 12;
                 const boxW = Number(config?.box_width) || 12;
@@ -204,7 +204,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                 const itemWgt = Number(item.variant?.weight) || 0.1;
 
                 const qty = Number(item.quantity) || 1;
-
+                
                 const fullBoxes = Math.floor(qty / packsPerBox);
                 const remainder = qty % packsPerBox;
 
@@ -244,7 +244,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                     const v = item.variant;
                     if (v) {
                         totalWeight += (v.weight || 0.1) * qty;
-
+                        
                         const l = Math.max(v.dimension_length || 0, 1.0);
                         const w = Math.max(v.dimension_width || 0, 1.0);
                         const h = Math.max(v.dimension_height || 0, 1.0);
@@ -477,11 +477,11 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                             },
                         },
                         recipient: {
-                            name: (order.shipping_address as any)?.full_name ||
-                                (order.shipping_address as any)?.name ||
-                                order.customer_name ||
-                                (order.customer_profile as any)?.full_name ||
-                                "Customer",
+                            name: (order.shipping_address as any)?.full_name || 
+                                  (order.shipping_address as any)?.name || 
+                                  order.customer_name || 
+                                  (order.customer_profile as any)?.full_name || 
+                                  "Customer",
                             phone: (order.shipping_address as any)?.phone || (order as any)?.customer_phone || (order as any)?.phone || "",
                             address: order.shipping_address || {},
                         },
@@ -507,9 +507,9 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
             fetchedRates.sort((a: any, b: any) => a.cost - b.cost);
 
             setRates(fetchedRates);
-
+            
             // Try to match the original shipping service code or name if it exists
-            const matchingService = fetchedRates.find((r: any) =>
+            const matchingService = fetchedRates.find((r: any) => 
                 (r.serviceCode && shippingServiceCode && r.serviceCode.toLowerCase() === shippingServiceCode.toLowerCase()) ||
                 (r.serviceName && order.shipping_service && r.serviceName.toLowerCase() === order.shipping_service.toLowerCase())
             );
@@ -519,7 +519,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
             } else if (fetchedRates.length > 0) {
                 setSelectedService(fetchedRates[0].serviceCode);
             }
-
+            
             setStep('rates');
             toast.success("Rates retrieved successfully");
         } catch (error: any) {
@@ -545,7 +545,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                 .single();
 
             if (orderError) throw orderError;
-
+ 
             // --- ADDED: Address Validation Step ---
             // Validate address with Edge Function before attempting purchase
             try {
@@ -569,10 +569,10 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
             }
             // ---------------------------------------
 
-            let customerName = (order.shipping_address as any)?.full_name ||
-                (order.shipping_address as any)?.name ||
-                order.customer_name ||
-                "";
+            let customerName = (order.shipping_address as any)?.full_name || 
+                               (order.shipping_address as any)?.name || 
+                               order.customer_name || 
+                               "";
 
             if (!customerName || customerName === "Customer") {
                 if (order.user_id) {
@@ -592,10 +592,10 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                 customerName = order.customer_email ? order.customer_email.split('@')[0] : "Customer";
             }
 
-            const customerPhone = (order.shipping_address as any)?.phone ||
-                (order as any)?.customer_phone ||
-                (order.customer_profile as any)?.phone ||
-                "";
+            const customerPhone = (order.shipping_address as any)?.phone || 
+                                  (order as any)?.customer_phone || 
+                                  (order.customer_profile as any)?.phone || 
+                                  "";
 
             const finalPackages = packages.length > 0 ? packages.map(pkg => ({
                 weight: parseFloat(String(pkg.weight)),
@@ -701,7 +701,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                     const parts = formatter.formatToParts(dateObj);
                     const offsetString = parts.find(p => p.type === 'timeZoneName')?.value || 'GMT-4';
                     const match = offsetString.match(/GMT([-+]\d+)(?::(\d+))?/);
-                    let offset = "-04:00";
+                    let offset = "-04:00"; 
                     if (match) {
                         const sign = match[1];
                         const hours = String(Math.abs(parseInt(sign))).padStart(2, '0');
@@ -916,7 +916,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                     .select("metadata")
                     .eq("id", shipmentId)
                     .single();
-
+                
                 const currentMetadata = currentShipment?.metadata || {};
                 const newMetadata = {
                     ...(typeof currentMetadata === 'object' && currentMetadata !== null ? currentMetadata : {}),
@@ -937,7 +937,7 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                 .single();
 
             if (currentOrder && (currentOrder.status === 'label_created' || currentOrder.status === 'pickup_scheduled')) {
-
+                
                 // Update to shipped
                 const { error: updateError } = await supabase
                     .from("orders")
@@ -992,9 +992,9 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                         <p>{recipient?.line1}</p>
                         <p>{recipient?.city}, {recipient?.state} {recipient?.postal_code || recipient?.zip}</p>
                         <div className="pt-1">
-                            <EditAddressDialog
-                                orderId={orderId}
-                                currentAddress={recipient}
+                             <EditAddressDialog 
+                                orderId={orderId} 
+                                currentAddress={recipient} 
                                 onSuccess={() => {
                                     calculateTotalWeight(); // This refreshes the 'order' state and recalculates weights
                                     onSuccess?.(); // Refresh parent view if needed
@@ -1020,12 +1020,12 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                             </div>
                         </div>
                         <div className="flex justify-between items-center px-1">
-                            <div className="flex items-center gap-3">
+                             <div className="flex items-center gap-3">
                                 <span className="flex items-center gap-1 font-medium text-primary"><Package className="h-3 w-3" /> {weight || "0"} lbs</span>
                                 <span className="text-muted-foreground">|</span>
                                 <span className="font-medium">{length || "0"} x {width || "0"} x {height || "0"} in</span>
-                            </div>
-                            {selectedCarrier && <Badge variant="secondary">{selectedCarrier}</Badge>}
+                             </div>
+                             {selectedCarrier && <Badge variant="secondary">{selectedCarrier}</Badge>}
                         </div>
                     </div>
                 </CardContent>
@@ -1035,443 +1035,443 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
 
     return (
         <>
-            <Dialog open={open} onOpenChange={onOpenChange}>
-                <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
-                    <DialogHeader>
-                        <DialogTitle>Create Shipping Label</DialogTitle>
-                        <DialogDescription>
-                            Multi-carrier shipping support
-                        </DialogDescription>
-                    </DialogHeader>
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+                <DialogHeader>
+                    <DialogTitle>Create Shipping Label</DialogTitle>
+                    <DialogDescription>
+                        Multi-carrier shipping support
+                    </DialogDescription>
+                </DialogHeader>
 
-                    {isCheckingShipment ? (
-                        <div className="flex flex-col items-center justify-center py-8">
-                            <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
-                            <p className="text-sm text-muted-foreground">Checking existing shipments...</p>
-                        </div>
-                    ) : (
-                        <>
-                            {(step === 'carrier' || step === 'rates') && renderShipmentSummary()}
-                            {step === 'carrier' && (
-                                isManualMode ? (
-                                    <Card>
-                                        <CardHeader>
-                                            <CardTitle>Manual Tracking Entry</CardTitle>
-                                            <CardDescription>Enter details for a shipment created outside the app</CardDescription>
-                                        </CardHeader>
-                                        <CardContent className="space-y-4">
-                                            <div className="space-y-2">
-                                                <Label>Carrier</Label>
-                                                <Select value={manualCarrier} onValueChange={setManualCarrier}>
-                                                    <SelectTrigger>
-                                                        <SelectValue placeholder="Select carrier" />
-                                                    </SelectTrigger>
-                                                    <SelectContent>
-                                                        {availableCarriers.map((carrier) => (
-                                                            <SelectItem key={carrier.carrier} value={carrier.carrier}>
-                                                                {carrier.carrier}
-                                                            </SelectItem>
-                                                        ))}
-                                                        <SelectItem value="UPS">UPS</SelectItem>
-                                                        <SelectItem value="USPS">USPS</SelectItem>
-                                                        <SelectItem value="FEDEX">FedEx</SelectItem>
-                                                        <SelectItem value="DHL">DHL</SelectItem>
-                                                        <SelectItem value="OTHER">Other</SelectItem>
-                                                    </SelectContent>
-                                                </Select>
-                                            </div>
-                                            <div className="space-y-2">
-                                                <Label>Tracking Number</Label>
-                                                <Input
-                                                    placeholder="Enter tracking number"
-                                                    value={manualTrackingNumber}
-                                                    onChange={(e) => setManualTrackingNumber(e.target.value)}
-                                                />
-                                            </div>
-                                            <div className="flex flex-col gap-2 pt-2">
-                                                <Button
-                                                    onClick={handleSaveManualTracking}
-                                                    disabled={loading}
-                                                    className="w-full"
-                                                >
-                                                    {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                                    Save Tracking & Notify Customer
-                                                </Button>
-                                                <Button
-                                                    variant="ghost"
-                                                    onClick={() => setIsManualMode(false)}
-                                                    className="w-full"
-                                                >
-                                                    Back to Shipping Rates
-                                                </Button>
-                                            </div>
-                                        </CardContent>
-                                    </Card>
-                                ) : (
-                                    <div className="space-y-4">
-                                        <Card>
-                                            <CardHeader>
-                                                <CardTitle>Select Carrier</CardTitle>
-                                                <CardDescription>Choose your shipping carrier</CardDescription>
-                                            </CardHeader>
-                                            <CardContent className="space-y-4">
-                                                {availableCarriers.length === 0 ? (
-                                                    <p className="text-sm text-muted-foreground">
-                                                        No carriers configured. Please configure carriers in settings.
-                                                    </p>
-                                                ) : (
-                                                    <>
-                                                        <Select value={selectedCarrier} onValueChange={setSelectedCarrier}>
-                                                            <SelectTrigger>
-                                                                <SelectValue placeholder="Select carrier" />
-                                                            </SelectTrigger>
-                                                            <SelectContent>
-                                                                {availableCarriers.map((carrier) => (
-                                                                    <SelectItem key={carrier.carrier} value={carrier.carrier}>
-                                                                        <div className="flex items-center gap-2">
-                                                                            <Badge variant="outline">{carrier.carrier}</Badge>
-                                                                            <span className="text-sm text-muted-foreground">
-                                                                                {carrier.shipper_name}
-                                                                            </span>
-                                                                        </div>
-                                                                    </SelectItem>
-                                                                ))}
-                                                            </SelectContent>
-                                                        </Select>
-
-                                                        {packages.length > 1 ? (
-                                                            <div className="space-y-3 border p-4 rounded-lg bg-muted/20">
-                                                                <Label className="font-semibold text-xs tracking-wider uppercase text-muted-foreground">Packages Details (Multi-Parcel Split)</Label>
-                                                                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
-                                                                    {packages.map((pkg, idx) => (
-                                                                        <div key={idx} className="flex gap-2 items-center text-xs bg-background p-2 rounded border justify-between">
-                                                                            <span className="font-bold text-muted-foreground">Box {idx + 1}:</span>
-                                                                            <span className="font-medium">{pkg.weight} lbs</span>
-                                                                            <span className="text-muted-foreground">|</span>
-                                                                            <span className="font-mono">{pkg.length}x{pkg.width}x{pkg.height} in</span>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                                <p className="text-[10px] text-muted-foreground leading-normal">
-                                                                    This shipment is split into multiple packages based on the box configurations defined for the purchased variants. Shippo rates will cover all packages.
-                                                                </p>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="grid grid-cols-2 gap-4">
-                                                                <div>
-                                                                    <Label>Weight (lbs) <span className="text-destructive">*</span></Label>
-                                                                    <Input
-                                                                        type="number"
-                                                                        value={weight}
-                                                                        onChange={(e) => setWeight(e.target.value)}
-                                                                        step="0.01"
-                                                                        required
-                                                                    />
-                                                                </div>
-                                                                <div>
-                                                                    <Label>Length (in) <span className="text-destructive">*</span></Label>
-                                                                    <Input
-                                                                        type="number"
-                                                                        value={length}
-                                                                        onChange={(e) => setLength(e.target.value)}
-                                                                        required
-                                                                    />
-                                                                </div>
-                                                                <div>
-                                                                    <Label>Width (in) <span className="text-destructive">*</span></Label>
-                                                                    <Input
-                                                                        type="number"
-                                                                        value={width}
-                                                                        onChange={(e) => setWidth(e.target.value)}
-                                                                        required
-                                                                    />
-                                                                </div>
-                                                                <div>
-                                                                    <Label>Height (in) <span className="text-destructive">*</span></Label>
-                                                                    <Input
-                                                                        type="number"
-                                                                        value={height}
-                                                                        onChange={(e) => setHeight(e.target.value)}
-                                                                        required
-                                                                    />
-                                                                </div>
-                                                            </div>
-                                                        )}
-
-                                                        <Button
-                                                            onClick={getShippingRates}
-                                                            disabled={loading || !selectedCarrier}
-                                                            className="w-full"
-                                                        >
-                                                            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                                            Get Shipping Rates
-                                                        </Button>
-
-                                                        <div className="pt-2 border-t mt-4 flex justify-center">
-                                                            <Button
-                                                                variant="ghost"
-                                                                size="sm"
-                                                                className="text-xs text-muted-foreground"
-                                                                onClick={() => setIsManualMode(true)}
-                                                            >
-                                                                Link existing shipment manually
-                                                            </Button>
-                                                        </div>
-                                                    </>
-                                                )}
-                                            </CardContent>
-                                        </Card>
-                                    </div>
-                                )
-                            )}
-
-                            {step === 'rates' && (
+                {isCheckingShipment ? (
+                    <div className="flex flex-col items-center justify-center py-8">
+                        <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
+                        <p className="text-sm text-muted-foreground">Checking existing shipments...</p>
+                    </div>
+                ) : (
+                    <>
+                        {(step === 'carrier' || step === 'rates') && renderShipmentSummary()}
+                        {step === 'carrier' && (
+                            isManualMode ? (
+                                <Card>
+                                    <CardHeader>
+                                        <CardTitle>Manual Tracking Entry</CardTitle>
+                                        <CardDescription>Enter details for a shipment created outside the app</CardDescription>
+                                    </CardHeader>
+                                    <CardContent className="space-y-4">
+                                        <div className="space-y-2">
+                                            <Label>Carrier</Label>
+                                            <Select value={manualCarrier} onValueChange={setManualCarrier}>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Select carrier" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    {availableCarriers.map((carrier) => (
+                                                        <SelectItem key={carrier.carrier} value={carrier.carrier}>
+                                                            {carrier.carrier}
+                                                        </SelectItem>
+                                                    ))}
+                                                    <SelectItem value="UPS">UPS</SelectItem>
+                                                    <SelectItem value="USPS">USPS</SelectItem>
+                                                    <SelectItem value="FEDEX">FedEx</SelectItem>
+                                                    <SelectItem value="DHL">DHL</SelectItem>
+                                                    <SelectItem value="OTHER">Other</SelectItem>
+                                                </SelectContent>
+                                            </Select>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label>Tracking Number</Label>
+                                            <Input 
+                                                placeholder="Enter tracking number"
+                                                value={manualTrackingNumber}
+                                                onChange={(e) => setManualTrackingNumber(e.target.value)}
+                                            />
+                                        </div>
+                                        <div className="flex flex-col gap-2 pt-2">
+                                            <Button 
+                                                onClick={handleSaveManualTracking}
+                                                disabled={loading}
+                                                className="w-full"
+                                            >
+                                                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                                Save Tracking & Notify Customer
+                                            </Button>
+                                            <Button 
+                                                variant="ghost" 
+                                                onClick={() => setIsManualMode(false)}
+                                                className="w-full"
+                                            >
+                                                Back to Shipping Rates
+                                            </Button>
+                                        </div>
+                                    </CardContent>
+                                </Card>
+                            ) : (
                                 <div className="space-y-4">
                                     <Card>
                                         <CardHeader>
-                                            <CardTitle className="flex items-center gap-2">
-                                                <Badge>{selectedCarrier}</Badge>
-                                                Select Service
-                                            </CardTitle>
+                                            <CardTitle>Select Carrier</CardTitle>
+                                            <CardDescription>Choose your shipping carrier</CardDescription>
                                         </CardHeader>
                                         <CardContent className="space-y-4">
-                                            {rates.length > 0 ? (
-                                                <>
-                                                    <div className="space-y-2">
-                                                        {rates.map((rate, index) => (
-                                                            <div
-                                                                key={index}
-                                                                className={`p-4 border rounded-lg cursor-pointer transition-colors ${selectedService === rate.serviceCode
-                                                                    ? 'border-primary bg-primary/5'
-                                                                    : 'hover:border-primary/50'
-                                                                    }`}
-                                                                onClick={() => setSelectedService(rate.serviceCode)}
-                                                            >
-                                                                <div className="flex justify-between items-center">
-                                                                    <div>
-                                                                        <p className="font-medium">{rate.serviceName}</p>
-                                                                        {rate.estimatedDays && (
-                                                                            <p className="text-sm text-muted-foreground">
-                                                                                Est: {rate.estimatedDays}
-                                                                            </p>
-                                                                        )}
-                                                                    </div>
-                                                                    <p className="text-lg font-bold">
-                                                                        ${rate.cost.toFixed(2)}
-                                                                    </p>
-                                                                </div>
-                                                            </div>
-                                                        ))}
-                                                    </div>
-                                                    <Button
-                                                        onClick={createShippingLabel}
-                                                        disabled={loading || !selectedService}
-                                                        className="w-full"
-                                                    >
-                                                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                                        Create Shipping Label
-                                                    </Button>
-                                                </>
-                                            ) : (
+                                            {availableCarriers.length === 0 ? (
                                                 <p className="text-sm text-muted-foreground">
-                                                    No rates available. Please try again.
+                                                    No carriers configured. Please configure carriers in settings.
                                                 </p>
-                                            )}
-                                        </CardContent>
-                                    </Card>
-                                </div>
-                            )}
-
-                            {step === 'pickup' && (
-                                <div className="space-y-4">
-                                    {labelUrl && (
-                                        <Card>
-                                            <CardHeader>
-                                                <CardTitle className="flex items-center gap-2">
-                                                    <Package className="h-5 w-5" />
-                                                    Label Created
-                                                </CardTitle>
-                                            </CardHeader>
-                                            <CardContent className="space-y-4">
-                                                <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
-                                                    <div className="font-semibold flex items-center gap-2">
-                                                        <Badge>{selectedCarrier}</Badge>
-                                                        Tracking: {trackingNumber}
-                                                    </div>
-                                                </div>
-                                                <Button onClick={downloadLabel} variant="outline" className="w-full">
-                                                    <Download className="mr-2 h-4 w-4" />
-                                                    Download Label & Print
-                                                </Button>
-                                            </CardContent>
-                                        </Card>
-                                    )}
-
-                                    <Card>
-                                        <CardHeader>
-                                            <CardTitle className="flex items-center gap-2">
-                                                <Truck className="h-5 w-5" />
-                                                {pickupConfirmation ? "Pickup Scheduled" : "Schedule Pickup (Optional)"}
-                                            </CardTitle>
-                                        </CardHeader>
-                                        <CardContent className="space-y-4">
-                                            {pickupConfirmation ? (
-                                                <div className="p-4 bg-green-50 border border-green-200 rounded-lg space-y-3">
-                                                    <div className="font-semibold text-green-800 flex items-center gap-2">
-                                                        <Calendar className="h-4 w-4" />
-                                                        Pickup Confirmed
-                                                    </div>
-                                                    <div className="grid grid-cols-2 gap-2 text-sm text-green-700">
-                                                        <div><span className="font-semibold">Confirmation:</span> {pickupConfirmation}</div>
-                                                        <div><span className="font-semibold">Date:</span> {formatDisplayDate(pickupDate)}</div>
-                                                        <div><span className="font-semibold">Ready Time:</span> {formatDisplayTime(pickupReadyTime)}</div>
-                                                        <div><span className="font-semibold">Close Time:</span> {formatDisplayTime(pickupCloseTime)}</div>
-                                                    </div>
-                                                    <div className="pt-2 flex flex-col gap-2">
-                                                        <Button
-                                                            onClick={cancelPickup}
-                                                            variant="destructive"
-                                                            disabled={loading}
-                                                            className="w-full"
-                                                        >
-                                                            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                                            Cancel Pickup
-                                                        </Button>
-                                                        <Button onClick={() => onOpenChange(false)} variant="outline" className="w-full bg-white hover:bg-green-50 border-green-200">
-                                                            Close
-                                                        </Button>
-                                                    </div>
-                                                </div>
                                             ) : (
                                                 <>
-                                                    <div>
-                                                        <Label>Pickup Date</Label>
-                                                        <Input
-                                                            type="date"
-                                                            value={pickupDate}
-                                                            onChange={(e) => setPickupDate(e.target.value)}
-                                                            min={new Date().toISOString().split('T')[0]}
-                                                        />
-                                                    </div>
-                                                    <div className="grid grid-cols-2 gap-4">
-                                                        <div>
-                                                            <Label>Ready Time</Label>
-                                                            <Input
-                                                                type="time"
-                                                                value={pickupReadyTime}
-                                                                onChange={(e) => setPickupReadyTime(e.target.value)}
-                                                            />
-                                                        </div>
-                                                        <div>
-                                                            <Label>Close Time</Label>
-                                                            <Input
-                                                                type="time"
-                                                                value={pickupCloseTime}
-                                                                onChange={(e) => setPickupCloseTime(e.target.value)}
-                                                            />
-                                                        </div>
-                                                    </div>
-                                                    <div className="space-y-2">
-                                                        <Label>Additional Instructions (e.g., Gate Code)</Label>
-                                                        <Input
-                                                            value={pickupInstructions}
-                                                            onChange={(e) => setPickupInstructions(e.target.value)}
-                                                            placeholder="Enter instructions for the driver..."
-                                                        />
-                                                    </div>
-                                                    {eligibleShipments.length > 0 && (
-                                                        <div className="space-y-2 border-t pt-4">
-                                                            <Label className="text-sm font-semibold">Include Other Packages Ready for {selectedCarrier}</Label>
-                                                            <p className="text-xs text-muted-foreground">Select other packages to schedule under this same pickup request.</p>
-                                                            <div className="space-y-2 max-h-[150px] overflow-y-auto border rounded-md p-3 bg-muted/20">
-                                                                {eligibleShipments.map((s) => {
-                                                                    const isChecked = selectedExtraShipmentIds.includes(s.id);
-                                                                    return (
-                                                                        <div key={s.id} className="flex items-center space-x-2 text-sm">
-                                                                            <input
-                                                                                type="checkbox"
-                                                                                id={`extra-ship-${s.id}`}
-                                                                                checked={isChecked}
-                                                                                onChange={(e) => {
-                                                                                    if (e.target.checked) {
-                                                                                        setSelectedExtraShipmentIds([...selectedExtraShipmentIds, s.id]);
-                                                                                    } else {
-                                                                                        setSelectedExtraShipmentIds(selectedExtraShipmentIds.filter(id => id !== s.id));
-                                                                                    }
-                                                                                }}
-                                                                                className="rounded border-gray-300 text-primary focus:ring-primary h-4 w-4"
-                                                                            />
-                                                                            <label htmlFor={`extra-ship-${s.id}`} className="flex-1 cursor-pointer select-none">
-                                                                                <span className="font-medium">Order #{s.order_id?.slice(0, 8)}</span>
-                                                                                <span className="text-muted-foreground ml-2">({s.tracking_number?.slice(-8) || s.id.slice(0, 8)})</span>
-                                                                                <span className="text-primary ml-2 font-medium">{s.weight} lbs</span>
-                                                                            </label>
-                                                                        </div>
-                                                                    );
-                                                                })}
+                                                    <Select value={selectedCarrier} onValueChange={setSelectedCarrier}>
+                                                        <SelectTrigger>
+                                                            <SelectValue placeholder="Select carrier" />
+                                                        </SelectTrigger>
+                                                        <SelectContent>
+                                                            {availableCarriers.map((carrier) => (
+                                                                <SelectItem key={carrier.carrier} value={carrier.carrier}>
+                                                                    <div className="flex items-center gap-2">
+                                                                        <Badge variant="outline">{carrier.carrier}</Badge>
+                                                                        <span className="text-sm text-muted-foreground">
+                                                                            {carrier.shipper_name}
+                                                                        </span>
+                                                                    </div>
+                                                                </SelectItem>
+                                                            ))}
+                                                        </SelectContent>
+                                                    </Select>
+
+                                                    {packages.length > 1 ? (
+                                                        <div className="space-y-3 border p-4 rounded-lg bg-muted/20">
+                                                            <Label className="font-semibold text-xs tracking-wider uppercase text-muted-foreground">Packages Details (Multi-Parcel Split)</Label>
+                                                            <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
+                                                                {packages.map((pkg, idx) => (
+                                                                    <div key={idx} className="flex gap-2 items-center text-xs bg-background p-2 rounded border justify-between">
+                                                                        <span className="font-bold text-muted-foreground">Box {idx + 1}:</span>
+                                                                        <span className="font-medium">{pkg.weight} lbs</span>
+                                                                        <span className="text-muted-foreground">|</span>
+                                                                        <span className="font-mono">{pkg.length}x{pkg.width}x{pkg.height} in</span>
+                                                                    </div>
+                                                                ))}
                                                             </div>
-                                                            <div className="text-xs flex justify-between px-1 text-muted-foreground pb-2">
-                                                                <span>Total Packages: <strong className="text-foreground">{getComputedPackageCount()}</strong></span>
-                                                                <span>Total Weight: <strong className="text-foreground">{getComputedTotalWeight()} lbs</strong></span>
+                                                            <p className="text-[10px] text-muted-foreground leading-normal">
+                                                                This shipment is split into multiple packages based on the box configurations defined for the purchased variants. Shippo rates will cover all packages.
+                                                            </p>
+                                                        </div>
+                                                    ) : (
+                                                        <div className="grid grid-cols-2 gap-4">
+                                                            <div>
+                                                                <Label>Weight (lbs) <span className="text-destructive">*</span></Label>
+                                                                <Input
+                                                                    type="number"
+                                                                    value={weight}
+                                                                    onChange={(e) => setWeight(e.target.value)}
+                                                                    step="0.01"
+                                                                    required
+                                                                />
+                                                            </div>
+                                                            <div>
+                                                                <Label>Length (in) <span className="text-destructive">*</span></Label>
+                                                                <Input
+                                                                    type="number"
+                                                                    value={length}
+                                                                    onChange={(e) => setLength(e.target.value)}
+                                                                    required
+                                                                />
+                                                            </div>
+                                                            <div>
+                                                                <Label>Width (in) <span className="text-destructive">*</span></Label>
+                                                                <Input
+                                                                    type="number"
+                                                                    value={width}
+                                                                    onChange={(e) => setWidth(e.target.value)}
+                                                                    required
+                                                                />
+                                                            </div>
+                                                            <div>
+                                                                <Label>Height (in) <span className="text-destructive">*</span></Label>
+                                                                <Input
+                                                                    type="number"
+                                                                    value={height}
+                                                                    onChange={(e) => setHeight(e.target.value)}
+                                                                    required
+                                                                />
                                                             </div>
                                                         </div>
                                                     )}
-                                                    <Button onClick={schedulePickup} disabled={loading} className="w-full">
+
+                                                    <Button
+                                                        onClick={getShippingRates}
+                                                        disabled={loading || !selectedCarrier}
+                                                        className="w-full"
+                                                    >
                                                         {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                                        <Calendar className="mr-2 h-4 w-4" />
-                                                        Schedule Pickup
+                                                        Get Shipping Rates
                                                     </Button>
-                                                    <Button onClick={() => onOpenChange(false)} variant="outline" className="w-full">
-                                                        Skip & Close
-                                                    </Button>
+
+                                                    <div className="pt-2 border-t mt-4 flex justify-center">
+                                                        <Button 
+                                                            variant="ghost" 
+                                                            size="sm" 
+                                                            className="text-xs text-muted-foreground"
+                                                            onClick={() => setIsManualMode(true)}
+                                                        >
+                                                            Link existing shipment manually
+                                                        </Button>
+                                                    </div>
                                                 </>
                                             )}
                                         </CardContent>
                                     </Card>
-
-                                    {/* Additional Actions for existing shipments */}
-                                    {shipmentId && (
-                                        <Card>
-                                            <CardHeader>
-                                                <CardTitle>Shipment Actions</CardTitle>
-                                            </CardHeader>
-                                            <CardContent className="space-y-3">
-                                                <Button
-                                                    onClick={trackShipment}
-                                                    variant="secondary"
-                                                    className="w-full"
-                                                    disabled={loading}
-                                                >
-                                                    {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                                    Track Shipment
-                                                </Button>
-
-                                                <Button
-                                                    onClick={cancelShipment}
-                                                    variant="destructive"
-                                                    className="w-full"
-                                                    disabled={loading}
-                                                >
-                                                    {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                                                    Cancel Shipment
-                                                </Button>
-                                            </CardContent>
-                                        </Card>
-                                    )}
                                 </div>
-                            )}
-                        </>
-                    )}
-                </DialogContent>
-            </Dialog>
-            <TrackingDialog
-                open={trackingOpen}
-                onOpenChange={setTrackingOpen}
-                trackingNumber={trackingNumber}
-                carrier={selectedCarrier}
-                shipmentId={shipmentId}
-                onSuccess={onSuccess}
-            />
+                            )
+                        )}
+
+                {step === 'rates' && (
+                    <div className="space-y-4">
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <Badge>{selectedCarrier}</Badge>
+                                    Select Service
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                {rates.length > 0 ? (
+                                    <>
+                                        <div className="space-y-2">
+                                            {rates.map((rate, index) => (
+                                                <div
+                                                    key={index}
+                                                    className={`p-4 border rounded-lg cursor-pointer transition-colors ${selectedService === rate.serviceCode
+                                                        ? 'border-primary bg-primary/5'
+                                                        : 'hover:border-primary/50'
+                                                        }`}
+                                                    onClick={() => setSelectedService(rate.serviceCode)}
+                                                >
+                                                    <div className="flex justify-between items-center">
+                                                        <div>
+                                                            <p className="font-medium">{rate.serviceName}</p>
+                                                            {rate.estimatedDays && (
+                                                                <p className="text-sm text-muted-foreground">
+                                                                    Est: {rate.estimatedDays}
+                                                                </p>
+                                                            )}
+                                                        </div>
+                                                        <p className="text-lg font-bold">
+                                                            ${rate.cost.toFixed(2)}
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            ))}
+                                        </div>
+                                        <Button
+                                            onClick={createShippingLabel}
+                                            disabled={loading || !selectedService}
+                                            className="w-full"
+                                        >
+                                            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                            Create Shipping Label
+                                        </Button>
+                                    </>
+                                ) : (
+                                    <p className="text-sm text-muted-foreground">
+                                        No rates available. Please try again.
+                                    </p>
+                                )}
+                            </CardContent>
+                        </Card>
+                    </div>
+                )}
+
+                {step === 'pickup' && (
+                    <div className="space-y-4">
+                        {labelUrl && (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle className="flex items-center gap-2">
+                                        <Package className="h-5 w-5" />
+                                        Label Created
+                                    </CardTitle>
+                                </CardHeader>
+                                <CardContent className="space-y-4">
+                                    <div className="p-4 bg-green-50 border border-green-200 rounded-lg">
+                                        <div className="font-semibold flex items-center gap-2">
+                                            <Badge>{selectedCarrier}</Badge>
+                                            Tracking: {trackingNumber}
+                                        </div>
+                                    </div>
+                                    <Button onClick={downloadLabel} variant="outline" className="w-full">
+                                        <Download className="mr-2 h-4 w-4" />
+                                        Download Label & Print
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        )}
+
+                        <Card>
+                            <CardHeader>
+                                <CardTitle className="flex items-center gap-2">
+                                    <Truck className="h-5 w-5" />
+                                    {pickupConfirmation ? "Pickup Scheduled" : "Schedule Pickup (Optional)"}
+                                </CardTitle>
+                            </CardHeader>
+                            <CardContent className="space-y-4">
+                                {pickupConfirmation ? (
+                                    <div className="p-4 bg-green-50 border border-green-200 rounded-lg space-y-3">
+                                        <div className="font-semibold text-green-800 flex items-center gap-2">
+                                            <Calendar className="h-4 w-4" />
+                                            Pickup Confirmed
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-2 text-sm text-green-700">
+                                            <div><span className="font-semibold">Confirmation:</span> {pickupConfirmation}</div>
+                                            <div><span className="font-semibold">Date:</span> {formatDisplayDate(pickupDate)}</div>
+                                            <div><span className="font-semibold">Ready Time:</span> {formatDisplayTime(pickupReadyTime)}</div>
+                                            <div><span className="font-semibold">Close Time:</span> {formatDisplayTime(pickupCloseTime)}</div>
+                                        </div>
+                                        <div className="pt-2 flex flex-col gap-2">
+                                            <Button
+                                                onClick={cancelPickup}
+                                                variant="destructive"
+                                                disabled={loading}
+                                                className="w-full"
+                                            >
+                                                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                                Cancel Pickup
+                                            </Button>
+                                            <Button onClick={() => onOpenChange(false)} variant="outline" className="w-full bg-white hover:bg-green-50 border-green-200">
+                                                Close
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ) : (
+                                    <>
+                                        <div>
+                                            <Label>Pickup Date</Label>
+                                            <Input
+                                                type="date"
+                                                value={pickupDate}
+                                                onChange={(e) => setPickupDate(e.target.value)}
+                                                min={new Date().toISOString().split('T')[0]}
+                                            />
+                                        </div>
+                                        <div className="grid grid-cols-2 gap-4">
+                                            <div>
+                                                <Label>Ready Time</Label>
+                                                <Input
+                                                    type="time"
+                                                    value={pickupReadyTime}
+                                                    onChange={(e) => setPickupReadyTime(e.target.value)}
+                                                />
+                                            </div>
+                                            <div>
+                                                <Label>Close Time</Label>
+                                                <Input
+                                                    type="time"
+                                                    value={pickupCloseTime}
+                                                    onChange={(e) => setPickupCloseTime(e.target.value)}
+                                                />
+                                            </div>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label>Additional Instructions (e.g., Gate Code)</Label>
+                                            <Input
+                                                value={pickupInstructions}
+                                                onChange={(e) => setPickupInstructions(e.target.value)}
+                                                placeholder="Enter instructions for the driver..."
+                                            />
+                                        </div>
+                                        {eligibleShipments.length > 0 && (
+                                            <div className="space-y-2 border-t pt-4">
+                                                <Label className="text-sm font-semibold">Include Other Packages Ready for {selectedCarrier}</Label>
+                                                <p className="text-xs text-muted-foreground">Select other packages to schedule under this same pickup request.</p>
+                                                <div className="space-y-2 max-h-[150px] overflow-y-auto border rounded-md p-3 bg-muted/20">
+                                                    {eligibleShipments.map((s) => {
+                                                        const isChecked = selectedExtraShipmentIds.includes(s.id);
+                                                        return (
+                                                            <div key={s.id} className="flex items-center space-x-2 text-sm">
+                                                                <input
+                                                                    type="checkbox"
+                                                                    id={`extra-ship-${s.id}`}
+                                                                    checked={isChecked}
+                                                                    onChange={(e) => {
+                                                                        if (e.target.checked) {
+                                                                            setSelectedExtraShipmentIds([...selectedExtraShipmentIds, s.id]);
+                                                                        } else {
+                                                                            setSelectedExtraShipmentIds(selectedExtraShipmentIds.filter(id => id !== s.id));
+                                                                        }
+                                                                    }}
+                                                                    className="rounded border-gray-300 text-primary focus:ring-primary h-4 w-4"
+                                                                />
+                                                                <label htmlFor={`extra-ship-${s.id}`} className="flex-1 cursor-pointer select-none">
+                                                                    <span className="font-medium">Order #{s.order_id?.slice(0, 8)}</span>
+                                                                    <span className="text-muted-foreground ml-2">({s.tracking_number?.slice(-8) || s.id.slice(0, 8)})</span>
+                                                                    <span className="text-primary ml-2 font-medium">{s.weight} lbs</span>
+                                                                </label>
+                                                            </div>
+                                                        );
+                                                    })}
+                                                </div>
+                                                <div className="text-xs flex justify-between px-1 text-muted-foreground pb-2">
+                                                    <span>Total Packages: <strong className="text-foreground">{getComputedPackageCount()}</strong></span>
+                                                    <span>Total Weight: <strong className="text-foreground">{getComputedTotalWeight()} lbs</strong></span>
+                                                </div>
+                                            </div>
+                                        )}
+                                        <Button onClick={schedulePickup} disabled={loading} className="w-full">
+                                            {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                            <Calendar className="mr-2 h-4 w-4" />
+                                            Schedule Pickup
+                                        </Button>
+                                        <Button onClick={() => onOpenChange(false)} variant="outline" className="w-full">
+                                            Skip & Close
+                                        </Button>
+                                    </>
+                                )}
+                            </CardContent>
+                        </Card>
+
+                        {/* Additional Actions for existing shipments */}
+                        {shipmentId && (
+                            <Card>
+                                <CardHeader>
+                                    <CardTitle>Shipment Actions</CardTitle>
+                                </CardHeader>
+                                <CardContent className="space-y-3">
+                                    <Button
+                                        onClick={trackShipment}
+                                        variant="secondary"
+                                        className="w-full"
+                                        disabled={loading}
+                                    >
+                                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Track Shipment
+                                    </Button>
+
+                                    <Button
+                                        onClick={cancelShipment}
+                                        variant="destructive"
+                                        className="w-full"
+                                        disabled={loading}
+                                    >
+                                        {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                                        Cancel Shipment
+                                    </Button>
+                                </CardContent>
+                            </Card>
+                        )}
+                    </div>
+                )}
+                    </>
+                )}
+            </DialogContent>
+        </Dialog>
+        <TrackingDialog
+            open={trackingOpen}
+            onOpenChange={setTrackingOpen}
+            trackingNumber={trackingNumber}
+            carrier={selectedCarrier}
+            shipmentId={shipmentId}
+            onSuccess={onSuccess}
+        />
         </>
     );
 };

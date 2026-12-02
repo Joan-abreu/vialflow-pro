@@ -111,50 +111,50 @@ const Contact = () => {
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="space-y-2">
                                         <Label htmlFor="firstName">First Name</Label>
-                                        <Input
-                                            id="firstName"
+                                        <Input 
+                                            id="firstName" 
                                             value={formData.firstName}
                                             onChange={(e) => setFormData(prev => ({ ...prev, firstName: e.target.value }))}
-                                            required
+                                            required 
                                         />
                                     </div>
                                     <div className="space-y-2">
                                         <Label htmlFor="lastName">Last Name</Label>
-                                        <Input
-                                            id="lastName"
+                                        <Input 
+                                            id="lastName" 
                                             value={formData.lastName}
                                             onChange={(e) => setFormData(prev => ({ ...prev, lastName: e.target.value }))}
-                                            required
+                                            required 
                                         />
                                     </div>
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="email">Email</Label>
-                                    <Input
-                                        id="email"
-                                        type="email"
+                                    <Input 
+                                        id="email" 
+                                        type="email" 
                                         value={formData.email}
                                         onChange={(e) => setFormData(prev => ({ ...prev, email: e.target.value }))}
-                                        required
+                                        required 
                                     />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="subject">Subject</Label>
-                                    <Input
-                                        id="subject"
+                                    <Input 
+                                        id="subject" 
                                         value={formData.subject}
                                         onChange={(e) => setFormData(prev => ({ ...prev, subject: e.target.value }))}
-                                        required
+                                        required 
                                     />
                                 </div>
                                 <div className="space-y-2">
                                     <Label htmlFor="message">Message</Label>
-                                    <Textarea
-                                        id="message"
-                                        className="min-h-[150px]"
+                                    <Textarea 
+                                        id="message" 
+                                        className="min-h-[150px]" 
                                         value={formData.message}
                                         onChange={(e) => setFormData(prev => ({ ...prev, message: e.target.value }))}
-                                        required
+                                        required 
                                     />
                                 </div>
                                 <Button type="submit" className="w-full" disabled={isSubmitting}>

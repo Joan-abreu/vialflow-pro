@@ -2,10 +2,12 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2"
 import { FedExCarrier } from "../_shared/carriers/fedex.ts"
-import { UPSCarrier } from "../_shared/carriers/ups.ts"
-import { ShippoCarrier } from "../_shared/carriers/shippo.ts"
 import { DEFAULT_SHIPPER } from "../_shared/config.ts"
 import { ICarrier } from "../_shared/carriers/types.ts"
+
+const FEDEX_2DAY_FLAT_RATE = 7.99;
+const FEDEX_BASE_SERVICE_CODE = "FEDEX_2_DAY";
+const FEDEX_EXPRESS_UPGRADE_CODES = ["STANDARD_OVERNIGHT", "PRIORITY_OVERNIGHT"];
 
 const corsHeaders = {
     'Access-Control-Allow-Origin': '*',
@@ -69,15 +71,11 @@ serve(async (req) => {
 
         const activeCarriers: { instance: ICarrier, settings: any }[] = [];
 
-        // 2. Initialize Enabled Carriers
+        // 2. Initialize FedEx Direct Only (Shippo/UPS disabled for storefront checkout)
         settingsData.forEach((setting: any) => {
             try {
                 if (setting.carrier === 'FEDEX') {
                     activeCarriers.push({ instance: new FedExCarrier(setting), settings: setting });
-                } else if (setting.carrier === 'UPS') {
-                    activeCarriers.push({ instance: new UPSCarrier(setting), settings: setting });
-                } else if (setting.carrier === 'SHIPPO') {
-                    activeCarriers.push({ instance: new ShippoCarrier(setting), settings: setting });
                 }
             } catch (e) {
                 console.error(`Error initializing carrier ${setting.carrier}:`, e);
@@ -85,8 +83,7 @@ serve(async (req) => {
         });
 
         if (activeCarriers.length === 0) {
-            // Fallback if no carriers configured (or allow mock?)
-            console.warn("No active carriers found. Returning empty rates.");
+            console.warn("FedEx carrier is not active in carrier_settings. Returning empty rates.");
             return new Response(
                 JSON.stringify({ rates: [] }),
                 { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
@@ -216,10 +213,11 @@ serve(async (req) => {
                 name: address.full_name || address.name || "Customer",
                 address: {
                     line1: address.line1,
+                    line2: address.line2 || "",
                     city: address.city,
                     state: address.state,
                     postal_code: address.postal_code,
-                    country: "US"
+                    country: address.country || "US"
                 }
             },
             packages: packagesList
@@ -258,8 +256,12 @@ serve(async (req) => {
 
         const results = await Promise.all(ratePromises);
 
-        // 5. Aggregate Results
-        let allRates: any[] = [];
+        // 5. Aggregate FedEx Results & Build Storefront Options
+        // Storefront policy:
+        // - Only show FedEx Direct
+        // - Base option: FedEx 2Day at flat rate $7.99 (or FREE if order qualifies for Free Shipping)
+        // - Express upgrades: FedEx Standard Overnight & FedEx Priority Overnight at live FedEx API rates
+        let rawFedExRates: any[] = [];
         const carrierErrors: string[] = [];
 
         results.forEach((result, idx) => {
@@ -267,65 +269,76 @@ serve(async (req) => {
             if (result.success && result.rates) {
                 const ratesWithProvider = result.rates.map((r: any) => ({
                     ...r,
-                    carrier: (r.carrier && r.carrier !== 'SHIPPO') ? r.carrier : (carrierSetting.carrier === 'SHIPPO' ? (r.provider || 'USPS') : carrierSetting.carrier)
+                    carrier: "FEDEX",
+                    provider: "FEDEX",
                 }));
-                allRates = [...allRates, ...ratesWithProvider];
+                rawFedExRates = [...rawFedExRates, ...ratesWithProvider];
             } else if ((result as any).error) {
                 console.warn(`Carrier error (${carrierSetting.carrier}):`, (result as any).error);
                 carrierErrors.push(`${carrierSetting.carrier}: ${(result as any).error}`);
             }
         });
 
-        // Sort by cost ascending
-        allRates.sort((a, b) => a.cost - b.cost);
-
-        // 6. Apply Free Shipping Threshold if qualified
-        // Free shipping applies STRICTLY to the cheapest Ground / Standard Economy service.
-        // Express, 2-Day, Overnight, and Priority Mail Express ALWAYS remain at full carrier cost.
-        const orderSubtotal = typeof subtotal === 'number' ? subtotal : null;
-        
-        if (isFreeShippingEnabled && orderSubtotal !== null && orderSubtotal >= freeShippingThreshold && allRates.length > 0) {
-            const isExpressOrOvernight = (rate: any) => {
-                const text = ((rate.serviceName || rate.service || "") + " " + (rate.serviceCode || rate.service_code || "")).toUpperCase();
-                return (
-                    text.includes("EXPRESS") ||
-                    text.includes("OVERNIGHT") ||
-                    text.includes("2DAY") ||
-                    text.includes("2_DAY") ||
-                    text.includes("NEXT DAY") ||
-                    text.includes("NEXT_DAY") ||
-                    text.includes("1DAY") ||
-                    text.includes("SAME DAY") ||
-                    text.includes("SAME_DAY") ||
-                    text.includes("PRIORITY MAIL EXPRESS") ||
-                    text.includes("AIR")
-                );
-            };
-
-            // Find the lowest cost ground/standard rate (allRates is sorted by cost ascending)
-            const groundRate = allRates.find((r: any) => !isExpressOrOvernight(r));
-            if (groundRate) {
-                groundRate.original_cost = groundRate.cost;
-                groundRate.cost = 0;
-                groundRate.is_free = true;
-                groundRate.free_shipping_reason = activeFreeShippingCampaign
-                    ? `Free shipping unlocked by ${activeFreeShippingCampaign.name || 'promotion'}`
-                    : `Free standard shipping on orders over $${freeShippingThreshold}`;
-                console.log(`🎉 Free shipping applied to ${groundRate.serviceName || groundRate.service} (Subtotal: $${orderSubtotal} >= Threshold: $${freeShippingThreshold})`);
-                
-                // Re-sort so the free ground rate is guaranteed first
-                allRates.sort((a, b) => a.cost - b.cost);
-            }
-        }
-
-        console.log(`Found ${allRates.length} shipping rates.`);
-
-        if (allRates.length === 0 && carrierErrors.length > 0) {
+        if (rawFedExRates.length === 0 && carrierErrors.length > 0) {
             return new Response(
                 JSON.stringify({ error: "Carrier errors: " + carrierErrors.join(" | ") }),
                 { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 400 }
             )
         }
+
+        // Build base FedEx 2Day flat-rate option ($7.99)
+        const live2Day = rawFedExRates.find(
+            (r: any) => (r.serviceCode || "").toUpperCase() === FEDEX_BASE_SERVICE_CODE
+        );
+
+        const base2DayRate: any = {
+            carrier: "FEDEX",
+            provider: "FEDEX",
+            serviceCode: FEDEX_BASE_SERVICE_CODE,
+            serviceName: "FedEx 2Day",
+            cost: FEDEX_2DAY_FLAT_RATE,
+            currency: live2Day?.currency || "USD",
+            estimatedDays:
+                live2Day?.estimatedDays && live2Day.estimatedDays !== "N/A"
+                    ? live2Day.estimatedDays
+                    : "2 business days",
+            is_flat_rate: true,
+            actual_carrier_cost: live2Day?.cost ?? null,
+        };
+
+        // Build live Express upgrade options (Standard Overnight & Priority Overnight)
+        const expressUpgrades = rawFedExRates
+            .filter((r: any) => {
+                const code = (r.serviceCode || "").toUpperCase();
+                return FEDEX_EXPRESS_UPGRADE_CODES.includes(code) && Number(r.cost) > 0;
+            })
+            .map((r: any) => ({
+                ...r,
+                carrier: "FEDEX",
+                provider: "FEDEX",
+                cost: Number(Number(r.cost).toFixed(2)),
+                is_express_upgrade: true,
+            }))
+            .sort((a: any, b: any) => a.cost - b.cost);
+
+        // 6. Apply Free Shipping Threshold if qualified
+        // Free shipping applies STRICTLY to the base FedEx 2Day service ($7.99 -> $0.00).
+        // Express Overnight upgrades ALWAYS remain at full live FedEx carrier cost.
+        const orderSubtotal = typeof subtotal === 'number' ? subtotal : null;
+
+        if (isFreeShippingEnabled && orderSubtotal !== null && orderSubtotal >= freeShippingThreshold) {
+            base2DayRate.original_cost = base2DayRate.cost;
+            base2DayRate.cost = 0;
+            base2DayRate.is_free = true;
+            base2DayRate.free_shipping_reason = activeFreeShippingCampaign
+                ? `Free FedEx 2Day shipping unlocked by ${activeFreeShippingCampaign.name || 'promotion'}`
+                : `Free FedEx 2Day shipping on orders over $${freeShippingThreshold}`;
+            console.log(`🎉 Free shipping applied to FedEx 2Day (Subtotal: $${orderSubtotal} >= Threshold: $${freeShippingThreshold})`);
+        }
+
+        const allRates: any[] = [base2DayRate, ...expressUpgrades];
+
+        console.log(`Returning ${allRates.length} FedEx storefront shipping rates (raw FedEx quotes: ${rawFedExRates.length}).`);
 
         return new Response(
             JSON.stringify({ rates: allRates }),

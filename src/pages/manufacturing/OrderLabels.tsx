@@ -7,10 +7,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { DataTablePagination } from "@/components/shared/DataTablePagination";
-import { Printer, Search, Download, ExternalLink, Package, Truck } from "lucide-react";
+import { Printer, Search, Download, ExternalLink, Package, Truck, Calendar } from "lucide-react";
 import { toast } from "sonner";
 import CopyCell from "@/components/CopyCell";
 import { Link } from "react-router-dom";
+import { MultiCarrierShippingDialog } from "@/components/shipping/MultiCarrierShippingDialog";
 
 interface OrderShipment {
     id: string;
@@ -58,6 +59,25 @@ export default function OrderLabels() {
     const [currentPage, setCurrentPage] = useState(1);
     const [itemsPerPage, setItemsPerPage] = useState(10);
     const [activeTab, setActiveTab] = useState<"labels" | "pickups">("labels");
+    const [pickupOrderId, setPickupOrderId] = useState<string>("");
+    const [pickupDialogOpen, setPickupDialogOpen] = useState(false);
+
+    const openPickupDialogForOrder = (orderId: string) => {
+        if (!orderId) return;
+        setPickupOrderId(orderId);
+        setPickupDialogOpen(true);
+    };
+
+    const unscheduledFedExLabels = useMemo(() => {
+        return labels.filter(
+            (l) =>
+                l.carrier?.toUpperCase() === "FEDEX" &&
+                !l.pickup_confirmation &&
+                l.status !== "delivered" &&
+                l.status !== "cancelled" &&
+                Boolean(l.order_id)
+        );
+    }, [labels]);
 
     const fetchLabels = async () => {
         setLoading(true);
@@ -185,7 +205,14 @@ export default function OrderLabels() {
             'ups_ground': 'UPS Ground',
             'ups_next_day_air': 'UPS Next Day Air',
             'fedex_ground': 'FedEx Ground',
-            'fedex_home_delivery': 'FedEx Home Delivery'
+            'fedex_home_delivery': 'FedEx Home Delivery',
+            'ground_home_delivery': 'FedEx Home Delivery',
+            'fedex_2_day': 'FedEx 2Day',
+            'fedex_2_day_am': 'FedEx 2Day A.M.',
+            'fedex_express_saver': 'FedEx Express Saver',
+            'standard_overnight': 'FedEx Standard Overnight',
+            'priority_overnight': 'FedEx Priority Overnight',
+            'first_overnight': 'FedEx First Overnight',
         };
         // Fallback: usps_something -> USPS Something
         return mapped[code.toLowerCase()] || 
@@ -277,6 +304,15 @@ export default function OrderLabels() {
                         View and manage shipping labels and scheduled carrier pickups for customer orders.
                     </p>
                 </div>
+                {unscheduledFedExLabels.length > 0 && (
+                    <Button
+                        onClick={() => openPickupDialogForOrder(unscheduledFedExLabels[0].order_id)}
+                        className="flex items-center gap-2 shrink-0"
+                    >
+                        <Calendar className="h-4 w-4" />
+                        Schedule FedEx Pickup ({unscheduledFedExLabels.length} ready)
+                    </Button>
+                )}
             </div>            <Card>
                 <CardHeader className="flex flex-col gap-4 pb-4 border-b">
                     <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
@@ -423,18 +459,31 @@ export default function OrderLabels() {
                                                             )}
                                                         </TableCell>
                                                         <TableCell align="right">
-                                                            <Button 
-                                                                variant="ghost" 
-                                                                size="sm" 
-                                                                className="h-8 group hover:bg-primary/10 hover:text-primary"
-                                                                onClick={() => handleDownloadLabel(label)}
-                                                            >
-                                                                {label.metadata?.printed_at ? (
-                                                                    <><Printer className="h-4 w-4 mr-2" /> Reprint</>
-                                                                ) : (
-                                                                    <><Download className="h-4 w-4 mr-2" /> Print</>
+                                                            <div className="flex items-center justify-end gap-1">
+                                                                {label.order_id && !label.pickup_confirmation && label.status !== "delivered" && (
+                                                                    <Button
+                                                                        variant="outline"
+                                                                        size="sm"
+                                                                        className="h-8 text-xs"
+                                                                        onClick={() => openPickupDialogForOrder(label.order_id)}
+                                                                    >
+                                                                        <Calendar className="h-3.5 w-3.5 mr-1.5" />
+                                                                        Pickup
+                                                                    </Button>
                                                                 )}
-                                                            </Button>
+                                                                <Button 
+                                                                    variant="ghost" 
+                                                                    size="sm" 
+                                                                    className="h-8 group hover:bg-primary/10 hover:text-primary"
+                                                                    onClick={() => handleDownloadLabel(label)}
+                                                                >
+                                                                    {label.metadata?.printed_at ? (
+                                                                        <><Printer className="h-4 w-4 mr-2" /> Reprint</>
+                                                                    ) : (
+                                                                        <><Download className="h-4 w-4 mr-2" /> Print</>
+                                                                    )}
+                                                                </Button>
+                                                            </div>
                                                         </TableCell>
                                                     </TableRow>
                                                 ))
@@ -503,10 +552,20 @@ export default function OrderLabels() {
                                                             <span className="font-mono text-xs font-bold text-foreground">{pickup.confirmationNumber}</span>
                                                             <CopyCell value={pickup.confirmationNumber} size={12} />
                                                         </div>
-                                                        <div className="flex gap-3 text-xs text-muted-foreground px-1">
+                                                        <div className="flex items-center gap-3 text-xs text-muted-foreground px-1">
                                                             <span>Packages: <strong className="text-foreground">{pickup.shipments.length}</strong></span>
                                                             <span>|</span>
                                                             <span>Total Weight: <strong className="text-foreground">{totalWeight.toFixed(2)} lbs</strong></span>
+                                                            {pickup.shipments[0]?.order_id && (
+                                                                <Button
+                                                                    variant="outline"
+                                                                    size="sm"
+                                                                    className="h-7 text-xs ml-2"
+                                                                    onClick={() => openPickupDialogForOrder(pickup.shipments[0].order_id)}
+                                                                >
+                                                                    Manage Pickup
+                                                                </Button>
+                                                            )}
                                                         </div>
                                                     </div>
                                                 </CardHeader>
@@ -557,6 +616,12 @@ export default function OrderLabels() {
                     )}
                 </CardContent>
             </Card>
+            <MultiCarrierShippingDialog
+                orderId={pickupOrderId}
+                open={pickupDialogOpen}
+                onOpenChange={setPickupDialogOpen}
+                onSuccess={fetchLabels}
+            />
         </div>
     );
 }

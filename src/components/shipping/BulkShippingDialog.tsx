@@ -16,10 +16,12 @@ import { DEFAULT_SHIPPER } from "@/lib/constants";
 interface BulkOrder {
     id: string;
     customer_email: string;
+    customer_name?: string;
     shipping_address: any;
     order_items?: any[];
     shipping_carrier?: string;
     shipping_service?: string;
+    shipping_service_code?: string;
     customer_profile?: {
         full_name: string;
     };
@@ -46,7 +48,7 @@ interface BulkShippingDialogProps {
 
 export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: BulkShippingDialogProps) => {
     const [availableCarriers, setAvailableCarriers] = useState<any[]>([]);
-    const [selectedCarrier, setSelectedCarrier] = useState<string>("SHIPPO");
+    const [selectedCarrier, setSelectedCarrier] = useState<string>("FEDEX");
     const [itemsState, setItemsState] = useState<BulkItemState[]>([]);
     const [dbPackagePresets, setDbPackagePresets] = useState<Record<string, any>>({});
     const [isProcessing, setIsProcessing] = useState(false);
@@ -344,10 +346,39 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                 }
 
                 let fetchedRates = data.data.rates || [];
+                if (selectedCarrier === "FEDEX") {
+                    const allowedCodes = [
+                        "FEDEX_2_DAY",
+                        "FEDEX_2_DAY_AM",
+                        "STANDARD_OVERNIGHT",
+                        "PRIORITY_OVERNIGHT",
+                        "FIRST_OVERNIGHT",
+                        "FEDEX_EXPRESS_SAVER",
+                        "FEDEX_GROUND",
+                        "GROUND_HOME_DELIVERY",
+                    ];
+                    const filtered = fetchedRates.filter((r: any) =>
+                        allowedCodes.includes((r.serviceCode || "").toUpperCase())
+                    );
+                    if (filtered.length > 0) fetchedRates = filtered;
+                }
                 fetchedRates.sort((a: any, b: any) => a.cost - b.cost);
 
+                const preferredRate =
+                    fetchedRates.find((r: any) =>
+                        (item.order.shipping_service_code &&
+                            (r.serviceCode || "").toUpperCase() === item.order.shipping_service_code.toUpperCase()) ||
+                        (item.order.shipping_service &&
+                            (r.serviceName || "").toLowerCase() === item.order.shipping_service.toLowerCase())
+                    ) ||
+                    (selectedCarrier === "FEDEX"
+                        ? fetchedRates.find((r: any) => (r.serviceCode || "").toUpperCase() === "FEDEX_2_DAY")
+                        : null) ||
+                    fetchedRates[0] ||
+                    null;
+
                 item.rates = fetchedRates;
-                item.selectedRate = fetchedRates[0] || null;
+                item.selectedRate = preferredRate;
                 item.status = 'rated';
             } catch (err: any) {
                 console.error(`Rate error for order ${item.order.id}:`, err);
@@ -461,13 +492,22 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                 if (onSuccess) onSuccess();
             } else {
                 if (pdfTab) pdfTab.close();
-                // Direct carrier sequential fallback
+                // Direct carrier sequential label creation (FedEx / UPS)
                 const updatedState = [...itemsState];
                 let count = 0;
 
                 for (let i = 0; i < updatedState.length; i++) {
                     const item = updatedState[i];
-                    if (!item.selectedRate) continue;
+                    const serviceCodeToUse =
+                        item.selectedRate?.serviceCode ||
+                        item.order.shipping_service_code ||
+                        (selectedCarrier === "FEDEX" ? "FEDEX_2_DAY" : undefined);
+                    const serviceNameToUse =
+                        item.selectedRate?.serviceName ||
+                        item.order.shipping_service ||
+                        (selectedCarrier === "FEDEX" ? "FedEx 2Day" : "Standard Shipping");
+
+                    if (!serviceCodeToUse) continue;
 
                     item.status = 'purchasing';
                     setItemsState([...updatedState]);
@@ -477,8 +517,9 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                             carrier: selectedCarrier,
                             action: "create_shipment",
                             data: {
-                                serviceCode: item.selectedRate.serviceCode,
-                                serviceName: item.selectedRate.serviceName,
+                                serviceCode: serviceCodeToUse,
+                                serviceName: serviceNameToUse,
+                                rateAmount: item.selectedRate?.cost || 0,
                                 orderId: item.order.id,
                                 packages: item.packages,
                                 recipient: {
@@ -490,25 +531,37 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                         },
                     });
 
-                    if (!error && data?.success) {
+                    const shipmentRes = data?.data;
+                    if (!error && data?.success && shipmentRes?.success) {
+                        const resolvedLabelUrl =
+                            shipmentRes.labelUrl ||
+                            (shipmentRes.labelData ? `data:application/pdf;base64,${shipmentRes.labelData}` : "");
+
                         await supabase
                             .from("orders")
-                            .update({ status: "label_created", tracking_number: data.trackingNumber })
+                            .update({ status: "label_created", tracking_number: shipmentRes.trackingNumber })
                             .eq("id", item.order.id);
 
-                        item.createdShipment = data;
+                        item.createdShipment = {
+                            trackingNumber: shipmentRes.trackingNumber,
+                            trackingUrl: shipmentRes.trackingUrl,
+                            labelUrl: resolvedLabelUrl,
+                        };
                         item.status = 'success';
                         count++;
                     } else {
                         item.status = 'error';
-                        item.errorMessage = error?.message || "Purchase failed";
+                        item.errorMessage = data?.error || error?.message || "Purchase failed";
                     }
 
                     setProgress(Math.round(((i + 1) / updatedState.length) * 100));
                     setItemsState([...updatedState]);
                 }
 
-                if (count > 0 && onSuccess) onSuccess();
+                if (count > 0) {
+                    toast.success(`Successfully created ${count} ${selectedCarrier} shipping label${count === 1 ? '' : 's'}!`);
+                    if (onSuccess) onSuccess();
+                }
             }
         } catch (err: any) {
             if (pdfTab) pdfTab.close();
@@ -551,7 +604,7 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                         Bulk Shipping Labels ({orders.length} Orders)
                     </DialogTitle>
                     <DialogDescription>
-                        Generate and purchase shipping labels in bulk via Shippo Batch API (Single Credit Card Charge & Combined PDF).
+                        Generate and purchase shipping labels in bulk directly via {selectedCarrier === "FEDEX" ? "FedEx Direct API" : selectedCarrier}.
                     </DialogDescription>
                 </DialogHeader>
 
@@ -563,9 +616,9 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                                 <SelectValue placeholder="Select Carrier" />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="SHIPPO">Shippo (Multi-carrier Batch)</SelectItem>
-                                <SelectItem value="UPS">UPS Direct</SelectItem>
                                 <SelectItem value="FEDEX">FedEx Direct</SelectItem>
+                                <SelectItem value="UPS">UPS Direct</SelectItem>
+                                <SelectItem value="SHIPPO">Shippo (Legacy Batch)</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
@@ -694,7 +747,11 @@ export const BulkShippingDialog = ({ orders, open, onOpenChange, onSuccess }: Bu
                                                 </SelectContent>
                                             </Select>
                                         ) : (
-                                            <span className="text-muted-foreground italic">USPS Ground Advantage (Default)</span>
+                                            <span className="text-muted-foreground italic">
+                                                {selectedCarrier === "FEDEX"
+                                                    ? (item.order.shipping_service || "FedEx 2Day (Default)")
+                                                    : "USPS Ground Advantage (Default)"}
+                                            </span>
                                         )}
                                     </TableCell>
                                     <TableCell>

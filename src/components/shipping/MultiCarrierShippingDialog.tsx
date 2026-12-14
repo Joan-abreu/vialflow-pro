@@ -74,10 +74,17 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
     const [height, setHeight] = useState<string>("6");
     const [packages, setPackages] = useState<any[]>([]);
 
-    // Pickup details
-    const [pickupDate, setPickupDate] = useState<string>(format(addDays(new Date(), 1), 'yyyy-MM-dd'));
+    // Pickup details (default to next business day)
+    const getNextBusinessDay = () => {
+        let d = addDays(new Date(), 1);
+        if (d.getDay() === 6) d = addDays(d, 2); // Sat -> Mon
+        else if (d.getDay() === 0) d = addDays(d, 1); // Sun -> Mon
+        return format(d, 'yyyy-MM-dd');
+    };
+    const [pickupDate, setPickupDate] = useState<string>(getNextBusinessDay);
     const [pickupReadyTime, setPickupReadyTime] = useState<string>("09:00");
     const [pickupCloseTime, setPickupCloseTime] = useState<string>("17:00");
+    const [pickupLocation, setPickupLocation] = useState<string>("FRONT");
     const [pickupInstructions, setPickupInstructions] = useState<string>("Open door from street");
     const [pickupConfirmation, setPickupConfirmation] = useState<string>("");
     const [eligibleShipments, setEligibleShipments] = useState<any[]>([]);
@@ -304,6 +311,9 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                 setTrackingNumber(data.tracking_number);
                 setLabelUrl(data.label_url);
                 setSelectedCarrier(data.carrier);
+                if (data.service_code) {
+                    setShippingServiceCode(data.service_code);
+                }
 
                 if (data.pickup_confirmation) {
                     setPickupConfirmation(data.pickup_confirmation);
@@ -345,15 +355,25 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
 
             if (error) throw error;
 
-            // Extract provider prefix of current shipment (e.g., "usps" from "usps_ground_advantage")
-            const providerPrefix = shippingServiceCode?.split('_')[0]?.toLowerCase();
-
             let filtered = data || [];
-            if (providerPrefix) {
-                filtered = filtered.filter((s: any) => {
-                    const candidatePrefix = s.service_code?.split('_')[0]?.toLowerCase();
-                    return !candidatePrefix || candidatePrefix === providerPrefix;
-                });
+            if (selectedCarrier.toUpperCase() === "FEDEX") {
+                const isFedExGround = (code?: string) => {
+                    const upper = (code || "").toUpperCase();
+                    return upper.includes("GROUND") || upper === "FDXG" || upper === "FEDEX_HOME_DELIVERY";
+                };
+                const currentIsGround = isFedExGround(shippingServiceCode || selectedService);
+                // Bundle all FedEx Express packages (2Day + Overnight) together in one Express pickup,
+                // and keep Ground packages grouped separately.
+                filtered = filtered.filter((s: any) => isFedExGround(s.service_code) === currentIsGround);
+            } else {
+                // Extract provider prefix of current shipment (e.g., "usps" from "usps_ground_advantage")
+                const providerPrefix = shippingServiceCode?.split('_')[0]?.toLowerCase();
+                if (providerPrefix) {
+                    filtered = filtered.filter((s: any) => {
+                        const candidatePrefix = s.service_code?.split('_')[0]?.toLowerCase();
+                        return !candidatePrefix || candidatePrefix === providerPrefix;
+                    });
+                }
             }
 
             setEligibleShipments(filtered);
@@ -382,9 +402,10 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
             setWidth("");
             setHeight("");
 
-            setPickupDate(format(addDays(new Date(), 1), 'yyyy-MM-dd'));
+            setPickupDate(getNextBusinessDay());
             setPickupReadyTime("09:00");
             setPickupCloseTime("17:00");
+            setPickupLocation("FRONT");
             setPickupInstructions("Open door from street");
             setPickupConfirmation("");
             setEligibleShipments([]);
@@ -405,9 +426,13 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
             if (error) throw error;
             setAvailableCarriers(data || []);
 
-            // If we have a carrier selected by order, we don't overwrite it
-            if (!selectedCarrier && data && data.length === 1) {
-                setSelectedCarrier(data[0].carrier);
+            // Prefer FEDEX by default if active and no active carrier is already selected
+            if (data && data.length > 0) {
+                const activeNames = data.map((c: any) => c.carrier);
+                if (!selectedCarrier || !activeNames.includes(selectedCarrier)) {
+                    const fedexCarrier = data.find((c: any) => c.carrier === "FEDEX");
+                    setSelectedCarrier(fedexCarrier ? "FEDEX" : data[0].carrier);
+                }
             }
         } catch (error: any) {
             console.error("Error fetching carriers:", error);
@@ -495,24 +520,38 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
 
             let fetchedRates = data.data?.rates || [];
 
-            // FILTER FEDEX RATES (Ground & Express only)
+            // Filter FedEx rates to standard parcel services (2Day, Overnight, Express Saver, Ground/Home)
             if (selectedCarrier === 'FEDEX') {
-                fetchedRates = fetchedRates.filter((rate: any) => {
-                    const serviceName = (rate.serviceName || rate.service || "").toUpperCase();
-                    return serviceName.includes('GROUND') || serviceName.includes('EXPRESS');
+                const allowedFedExAdminCodes = [
+                    'FEDEX_2_DAY',
+                    'FEDEX_2_DAY_AM',
+                    'STANDARD_OVERNIGHT',
+                    'PRIORITY_OVERNIGHT',
+                    'FIRST_OVERNIGHT',
+                    'FEDEX_EXPRESS_SAVER',
+                    'FEDEX_GROUND',
+                    'GROUND_HOME_DELIVERY',
+                    'FEDEX_HOME_DELIVERY',
+                ];
+                const filtered = fetchedRates.filter((rate: any) => {
+                    const code = (rate.serviceCode || rate.service_code || "").toUpperCase();
+                    return allowedFedExAdminCodes.includes(code);
                 });
+                if (filtered.length > 0) {
+                    fetchedRates = filtered;
+                }
             }
 
-            // Sort rates from lowest to highest cost
+            // Sort rates: prioritize FEDEX_2_DAY or matching order service, then ascending cost
             fetchedRates.sort((a: any, b: any) => a.cost - b.cost);
 
             setRates(fetchedRates);
             
-            // Try to match the original shipping service code or name if it exists
+            // Try to match the original shipping service code or name if it exists, fallback to FEDEX_2_DAY
             const matchingService = fetchedRates.find((r: any) => 
                 (r.serviceCode && shippingServiceCode && r.serviceCode.toLowerCase() === shippingServiceCode.toLowerCase()) ||
                 (r.serviceName && order.shipping_service && r.serviceName.toLowerCase() === order.shipping_service.toLowerCase())
-            );
+            ) || fetchedRates.find((r: any) => (r.serviceCode || "").toUpperCase() === "FEDEX_2_DAY");
 
             if (matchingService) {
                 setSelectedService(matchingService.serviceCode);
@@ -725,9 +764,11 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                     data: {
                         shipmentId: shipmentId,
                         extraShipmentIds: selectedExtraShipmentIds,
-                        date: pickupDate.replace(/-/g, ""),
+                        serviceCode: shippingServiceCode || selectedService || undefined,
+                        date: pickupDate,
                         readyTime: readyISO,
                         closeTime: closeISO,
+                        packageLocation: pickupLocation,
                         packageCount: getComputedPackageCount(),
                         totalWeight: getComputedTotalWeight(),
                         instructions: pickupInstructions,
@@ -1370,6 +1411,20 @@ export const MultiCarrierShippingDialog = ({ orderId, open, onOpenChange, onSucc
                                                     onChange={(e) => setPickupCloseTime(e.target.value)}
                                                 />
                                             </div>
+                                        </div>
+                                        <div className="space-y-2">
+                                            <Label>Package Location</Label>
+                                            <Select value={pickupLocation} onValueChange={setPickupLocation}>
+                                                <SelectTrigger>
+                                                    <SelectValue placeholder="Where are the packages?" />
+                                                </SelectTrigger>
+                                                <SelectContent>
+                                                    <SelectItem value="FRONT">Front (Reception / Front Door)</SelectItem>
+                                                    <SelectItem value="REAR">Rear (Back / Loading Dock)</SelectItem>
+                                                    <SelectItem value="SIDE">Side Entrance</SelectItem>
+                                                    <SelectItem value="NONE">None / Specified in Instructions</SelectItem>
+                                                </SelectContent>
+                                            </Select>
                                         </div>
                                         <div className="space-y-2">
                                             <Label>Additional Instructions (e.g., Gate Code)</Label>

@@ -43,7 +43,7 @@ export const DEFAULT_SHIPPING_CONFIG: StoreShippingConfig = {
     freeShippingThreshold: 100,
     estimatedDeliveryDays: {
         min: 2,
-        max: 4,
+        max: 2,
     },
     shipsOnSaturday: false,
     acceptedPaymentMethods: ["visa", "mastercard", "amex", "discover", "apple_pay", "google_pay"],

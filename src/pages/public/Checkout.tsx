@@ -363,42 +363,42 @@ const Checkout = () => {
             
             let rates = data.rates || [];
             if (rates.length > 0) {
+                const allowedFedExCodes = ["FEDEX_2_DAY", "STANDARD_OVERNIGHT", "PRIORITY_OVERNIGHT"];
                 rates = rates.filter((rate: any) => {
                     const provider = (rate.carrier || rate.provider || "").toUpperCase();
-                    const serviceName = (rate.serviceName || rate.service || "").toUpperCase();
-                    if (provider.includes('FEDEX') || serviceName.includes('FEDEX')) {
-                        return serviceName.includes('GROUND') || serviceName.includes('EXPRESS');
-                    }
-                    return true;
+                    const code = (rate.serviceCode || rate.service_code || "").toUpperCase();
+                    return provider === "FEDEX" && allowedFedExCodes.includes(code);
                 });
 
-                // Apply campaign-based free shipping if unlocked
+                // Apply campaign-based free shipping strictly to FedEx 2Day if unlocked
                 if (hasCampaignFreeShipping) {
-                    const isExpressOrOvernight = (rate: any) => {
-                        const text = ((rate.serviceName || rate.service || "") + " " + (rate.serviceCode || rate.service_code || "")).toUpperCase();
-                        return (
-                            text.includes("EXPRESS") ||
-                            text.includes("OVERNIGHT") ||
-                            text.includes("2DAY") ||
-                            text.includes("2_DAY") ||
-                            text.includes("AIR")
-                        );
-                    };
-
-                    const groundRate = rates.find((r: any) => !isExpressOrOvernight(r));
-                    if (groundRate && !groundRate.is_free) {
-                        groundRate.original_cost = groundRate.cost;
-                        groundRate.cost = 0;
-                        groundRate.is_free = true;
-                        groundRate.free_shipping_reason = "Free shipping unlocked by active promotion";
-                        rates.sort((a: any, b: any) => a.cost - b.cost);
+                    const base2DayRate = rates.find(
+                        (r: any) => (r.serviceCode || r.service_code || "").toUpperCase() === "FEDEX_2_DAY"
+                    );
+                    if (base2DayRate && !base2DayRate.is_free) {
+                        base2DayRate.original_cost = base2DayRate.cost;
+                        base2DayRate.cost = 0;
+                        base2DayRate.is_free = true;
+                        base2DayRate.free_shipping_reason = "Free FedEx 2Day shipping unlocked by active promotion";
                     }
                 }
+
+                // Always keep FedEx 2Day first, followed by Express upgrades sorted by cost ascending
+                rates.sort((a: any, b: any) => {
+                    const aIsBase = (a.serviceCode || a.service_code || "").toUpperCase() === "FEDEX_2_DAY";
+                    const bIsBase = (b.serviceCode || b.service_code || "").toUpperCase() === "FEDEX_2_DAY";
+                    if (aIsBase && !bIsBase) return -1;
+                    if (!aIsBase && bIsBase) return 1;
+                    return (a.cost ?? 0) - (b.cost ?? 0);
+                });
             }
             setShippingRates(rates);
             if (rates.length > 0) {
-                // Auto-select the lowest cost / free rate immediately so the Continue button is active
-                const defaultRate = rates.find((r: any) => r.is_free || r.cost === 0 || r.rate === 0) || rates[0];
+                // Auto-select FedEx 2Day (base flat-rate / free) immediately so the Continue button is active
+                const defaultRate =
+                    rates.find((r: any) => (r.serviceCode || r.service_code || "").toUpperCase() === "FEDEX_2_DAY") ||
+                    rates.find((r: any) => r.is_free || r.cost === 0 || r.rate === 0) ||
+                    rates[0];
                 if (defaultRate) {
                     handleShippingSelect(defaultRate);
                 }
@@ -448,10 +448,18 @@ const Checkout = () => {
         }
         setShippingCarrier(resolvedCarrier);
 
-        // Sanitize estimated days to a clean number
-        const rawDays = rate.estimated_days || rate.estimatedDays;
-        const matchDays = String(rawDays || '').match(/\d+/);
-        const parsedDays = matchDays ? parseInt(matchDays[0], 10) : undefined;
+        // Sanitize estimated days to a clean number (avoid grabbing day-of-month from "Wed, Dec 16 (2 days)")
+        const rawDays = String(rate.estimated_days || rate.estimatedDays || "");
+        const parenMatch = rawDays.match(/\((\d+)\s*days?\)/i);
+        const daysLabelMatch = rawDays.match(/(\d+)\s*(?:business\s*)?days?/i);
+        const fallbackMatch = rawDays.match(/^\d+$/);
+        const parsedDays = parenMatch
+            ? parseInt(parenMatch[1], 10)
+            : daysLabelMatch
+            ? parseInt(daysLabelMatch[1], 10)
+            : fallbackMatch
+            ? parseInt(fallbackMatch[0], 10)
+            : (rate.serviceCode === "FEDEX_2_DAY" ? 2 : rate.serviceCode?.includes("OVERNIGHT") ? 1 : undefined);
         setShippingEstimatedDays(parsedDays);
         intentAmountRef.current = 0;
 
@@ -746,12 +754,12 @@ const Checkout = () => {
                                         {hasCampaignFreeShipping ? (
                                             <div className="flex items-center gap-2 p-3 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-xs font-semibold">
                                                 <Sparkles className="h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                                                <span>🎉 You unlocked Free Standard Shipping on this order!</span>
+                                                <span>🎉 You unlocked Free FedEx 2Day Shipping on this order!</span>
                                             </div>
                                         ) : (activeFreeShippingCampaign && (activeFreeShippingCampaign.campaign.minOrderAmount ?? 0) > 0) ? (
                                             <div className="flex items-center gap-2 p-3 rounded-lg bg-muted/40 border text-xs text-muted-foreground">
                                                 <Truck className="h-4 w-4 shrink-0 text-primary" />
-                                                <span>Add <strong className="text-foreground font-bold">${Math.max(0, (activeFreeShippingCampaign.campaign.minOrderAmount! - (activeFreeShippingCampaign.qualifyingSpend || displaySubtotal))).toFixed(2)}</strong> more to unlock <strong>Free Standard Shipping</strong>!</span>
+                                                <span>Add <strong className="text-foreground font-bold">${Math.max(0, (activeFreeShippingCampaign.campaign.minOrderAmount! - (activeFreeShippingCampaign.qualifyingSpend || displaySubtotal))).toFixed(2)}</strong> more to unlock <strong>Free FedEx 2Day Shipping</strong>!</span>
                                             </div>
                                         ) : null}
 
@@ -759,6 +767,9 @@ const Checkout = () => {
                                             const isSelected = shippingService === (rate.serviceName || rate.service);
                                             const isFree = rate.is_free || rate.cost === 0;
                                             const originalCost = rate.original_cost || rate.originalCost;
+                                            const code = (rate.serviceCode || rate.service_code || "").toUpperCase();
+                                            const isFlat2Day = rate.is_flat_rate || code === "FEDEX_2_DAY";
+                                            const isExpressUpgrade = rate.is_express_upgrade || code.includes("OVERNIGHT");
 
                                             return (
                                                 <div
@@ -776,33 +787,37 @@ const Checkout = () => {
                                                             {isSelected && <div className="w-2 h-2 rounded-full bg-white" />}
                                                         </div>
                                                         <div className="flex flex-col">
-                                                            <div className="flex items-center gap-2">
+                                                            <div className="flex items-center gap-2 flex-wrap">
                                                                 <span className="font-semibold text-base">{rate.serviceName || rate.service}</span>
                                                                 {isFree && (
                                                                     <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
-                                                                        Free Standard
+                                                                        Free 2Day
+                                                                    </span>
+                                                                )}
+                                                                {!isFree && isFlat2Day && (
+                                                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-primary/10 text-primary border border-primary/25">
+                                                                        Flat Rate
+                                                                    </span>
+                                                                )}
+                                                                {isExpressUpgrade && (
+                                                                    <span className="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-400 border border-amber-500/30">
+                                                                        Express Upgrade
                                                                     </span>
                                                                 )}
                                                             </div>
                                                             <span className="text-sm text-muted-foreground">
                                                                 {(() => {
-                                                                    let displayCarrier = (rate.provider || rate.carrier || 'FEDEX').toUpperCase();
-                                                                    if (displayCarrier === 'SHIPPO') {
-                                                                        const sName = (rate.serviceName || rate.service || '').toUpperCase();
-                                                                        if (sName.includes('USPS')) displayCarrier = 'USPS';
-                                                                        else if (sName.includes('UPS')) displayCarrier = 'UPS';
-                                                                        else if (sName.includes('FEDEX')) displayCarrier = 'FEDEX';
-                                                                        else displayCarrier = 'USPS';
-                                                                    }
-
                                                                     const rawEst = String(rate.estimated_days || rate.estimatedDays || '').trim();
-                                                                    const match = rawEst.match(/\d+/);
-                                                                    const daysNum = match ? match[0] : null;
-                                                                    const estText = daysNum 
-                                                                        ? `${daysNum} ${daysNum === '1' ? 'day' : 'days'}`
-                                                                        : (rawEst && rawEst !== 'N/A' && !rawEst.toLowerCase().includes('null') ? rawEst : '');
+                                                                    const cleanEst =
+                                                                        rawEst && rawEst !== 'N/A' && !rawEst.toLowerCase().includes('null')
+                                                                            ? rawEst
+                                                                            : isFlat2Day
+                                                                            ? '2 business days'
+                                                                            : isExpressUpgrade
+                                                                            ? 'Next business day'
+                                                                            : '';
 
-                                                                    return `${displayCarrier}${estText ? ` — Est. ${estText}` : ''}`;
+                                                                    return `FEDEX${cleanEst ? ` — Est. ${cleanEst}` : ''}`;
                                                                 })()}
                                                             </span>
                                                         </div>

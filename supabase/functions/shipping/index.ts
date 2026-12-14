@@ -259,6 +259,11 @@ const handler = async (req: Request): Promise<Response> => {
 
                 result = await carrierInstance.schedulePickup(data);
 
+                const formattedPickupDate =
+                    data.date && /^\d{8}$/.test(String(data.date))
+                        ? `${String(data.date).slice(0, 4)}-${String(data.date).slice(4, 6)}-${String(data.date).slice(6, 8)}`
+                        : data.date;
+
                 // Update shipment with pickup info
                 if (result.success) {
                     let confirmationNumber = result.confirmationNumber;
@@ -270,7 +275,7 @@ const handler = async (req: Request): Promise<Response> => {
                             .from("order_shipments")
                             .select("pickup_confirmation")
                             .eq("carrier", carrier.toUpperCase())
-                            .eq("pickup_date", data.date)
+                            .eq("pickup_date", formattedPickupDate)
                             .not("pickup_confirmation", "is", null)
                             .not("pickup_confirmation", "eq", "ALREADY_SCHEDULED")
                             .limit(1)
@@ -284,14 +289,23 @@ const handler = async (req: Request): Promise<Response> => {
                     const shipmentIdsToUpdate = allShipments.map(s => s.id);
                     const orderIdsToUpdate = allShipments.map(s => s.order_id).filter(Boolean);
 
-                    // Update order shipments
+                    // Update order shipments (preserve pickup location in metadata if FedEx returned one)
                     await supabase
                         .from("order_shipments")
                         .update({
                             pickup_confirmation: confirmationNumber,
-                            pickup_date: data.date,
+                            pickup_date: formattedPickupDate,
                             pickup_ready_time: data.readyTime,
                             pickup_close_time: data.closeTime,
+                            ...(result.location
+                                ? {
+                                      metadata: {
+                                          ...(dbShipment.metadata || {}),
+                                          pickup_location: result.location,
+                                          pickup_carrier_code: result.carrierCode || null,
+                                      },
+                                  }
+                                : {}),
                         })
                         .in("id", shipmentIdsToUpdate);
 
@@ -548,31 +562,66 @@ const handler = async (req: Request): Promise<Response> => {
             }
 
             case "cancel_pickup": {
-                // Fetch shipment to get details for cancellation (like service code)
+                // Fetch shipment to get details for cancellation (service code, metadata, pickup confirmation)
                 const { data: shipment, error: fetchError } = await supabase
                     .from("order_shipments")
-                    .select("service_code")
+                    .select("service_code, metadata, pickup_confirmation, order_id")
                     .eq("id", data.shipmentId)
                     .single();
 
                 if (fetchError) {
-                    // Fallback if shipment not found (shouldn't happen usually)
                     console.warn("Could not fetch shipment for pickup cancellation:", fetchError);
                 }
 
-                result = await carrierInstance.cancelPickup(data.confirmationNumber, data.date, shipment?.service_code);
+                const pickupLocation = (shipment?.metadata as any)?.pickup_location;
+                result = await (carrierInstance as any).cancelPickup(
+                    data.confirmationNumber,
+                    data.date,
+                    shipment?.service_code,
+                    pickupLocation
+                );
 
-                // Clear pickup info
-                if (result.success && data.shipmentId) {
-                    await supabase
-                        .from("order_shipments")
-                        .update({
-                            pickup_confirmation: null,
-                            pickup_date: null,
-                            pickup_ready_time: null,
-                            pickup_close_time: null,
-                        })
-                        .eq("id", data.shipmentId);
+                // Clear pickup info on ALL shipments sharing this confirmation number
+                if (result.success) {
+                    const confToClear = data.confirmationNumber || shipment?.pickup_confirmation;
+
+                    if (confToClear) {
+                        const { data: affectedShipments } = await supabase
+                            .from("order_shipments")
+                            .select("id, order_id")
+                            .eq("pickup_confirmation", confToClear);
+
+                        await supabase
+                            .from("order_shipments")
+                            .update({
+                                pickup_confirmation: null,
+                                pickup_date: null,
+                                pickup_ready_time: null,
+                                pickup_close_time: null,
+                            })
+                            .eq("pickup_confirmation", confToClear);
+
+                        const affectedOrderIds = (affectedShipments || [])
+                            .map((s: any) => s.order_id)
+                            .filter(Boolean);
+                        if (affectedOrderIds.length > 0) {
+                            await supabase
+                                .from("orders")
+                                .update({ status: "label_created" })
+                                .in("id", affectedOrderIds)
+                                .eq("status", "pickup_scheduled");
+                        }
+                    } else if (data.shipmentId) {
+                        await supabase
+                            .from("order_shipments")
+                            .update({
+                                pickup_confirmation: null,
+                                pickup_date: null,
+                                pickup_ready_time: null,
+                                pickup_close_time: null,
+                            })
+                            .eq("id", data.shipmentId);
+                    }
                 }
                 break;
             }

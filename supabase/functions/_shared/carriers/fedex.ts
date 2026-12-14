@@ -11,7 +11,59 @@ export class FedExCarrier implements ICarrier {
 
     constructor(settings: any) {
         this.settings = settings;
-        this.apiUrl = settings.api_url || "https://apis-sandbox.fedex.com";
+        const configuredUrl = (settings.api_url || "").trim().replace(/\/+$/, "");
+        if (configuredUrl) {
+            this.apiUrl = configuredUrl;
+        } else {
+            this.apiUrl = settings.is_production
+                ? "https://apis.fedex.com"
+                : "https://apis-sandbox.fedex.com";
+        }
+    }
+
+    private getBusinessShipDate(): string {
+        // Use Eastern Time date and bump Saturday/Sunday to Monday so FedEx 2Day/Overnight quotes never fail on weekends
+        const now = new Date();
+        const etDateStr = now.toLocaleDateString("en-CA", { timeZone: "America/New_York" }); // YYYY-MM-DD
+        const date = new Date(`${etDateStr}T12:00:00Z`);
+        const day = date.getUTCDay();
+        if (day === 6) {
+            date.setUTCDate(date.getUTCDate() + 2);
+        } else if (day === 0) {
+            date.setUTCDate(date.getUTCDate() + 1);
+        }
+        return date.toISOString().split("T")[0];
+    }
+
+    private inferCarrierCode(serviceCode?: string): "FDXE" | "FDXG" {
+        const codeToCheck = (serviceCode || this.settings.default_service_code || "").toUpperCase();
+        if (
+            codeToCheck === "FEDEX_GROUND" ||
+            codeToCheck === "FDXG" ||
+            codeToCheck === "GROUND_HOME_DELIVERY" ||
+            codeToCheck === "FEDEX_HOME_DELIVERY" ||
+            codeToCheck.includes("GROUND")
+        ) {
+            return "FDXG";
+        }
+        return "FDXE";
+    }
+
+    private normalizeServiceType(serviceCode?: string): string {
+        const raw = (serviceCode || this.settings.default_service_code || "FEDEX_2_DAY").trim().toUpperCase();
+        if (raw === "FDXG") return "FEDEX_GROUND";
+        if (raw === "FDXE") return "FEDEX_2_DAY";
+        return raw || "FEDEX_2_DAY";
+    }
+
+    private arrayBufferToBase64(buffer: ArrayBuffer): string {
+        const bytes = new Uint8Array(buffer);
+        const chunkSize = 0x8000;
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+            binary += String.fromCharCode(...bytes.subarray(i, i + chunkSize));
+        }
+        return btoa(binary);
     }
 
     private async getToken(purpose: 'ship' | 'track' = 'ship'): Promise<string> {
@@ -62,17 +114,17 @@ export class FedExCarrier implements ICarrier {
 
     async getRates(shipment: any) {
         const token = await this.getToken('ship');
-        const shipDate = new Date().toISOString().split("T")[0];
+        const shipDate = this.getBusinessShipDate();
 
         const requestBody = {
             accountNumber: {
-                value: this.settings.account_number,
+                value: this.settings.account_number?.trim(),
             },
             rateRequestControlParameters: {
                 returnTransitTimes: true,
             },
             requestedShipment: {
-                shipDatestamp: new Date().toISOString().split("T")[0], // Default to today
+                shipDatestamp: shipDate,
                 shipper: {
                     address: this.formatAddress(shipment.shipper),
                 },
@@ -80,16 +132,17 @@ export class FedExCarrier implements ICarrier {
                     address: this.formatAddress(shipment.recipient),
                 },
                 pickupType: "USE_SCHEDULED_PICKUP",
-                rateRequestType: ["LIST", "ACCOUNT"],
+                packagingType: "YOUR_PACKAGING",
+                rateRequestType: ["ACCOUNT", "LIST"],
                 requestedPackageLineItems: shipment.packages.map((pkg: any) => ({
                     weight: {
                         units: "LB",
-                        value: pkg.weight,
+                        value: Math.max(0.1, Number(pkg.weight) || 1),
                     },
                     dimensions: {
-                        length: pkg.length,
-                        width: pkg.width,
-                        height: pkg.height,
+                        length: Math.max(1, Math.round(Number(pkg.length) || 6)),
+                        width: Math.max(1, Math.round(Number(pkg.width) || 4)),
+                        height: Math.max(1, Math.round(Number(pkg.height) || 4)),
                         units: "IN",
                     },
                 })),
@@ -184,11 +237,21 @@ export class FedExCarrier implements ICarrier {
                     }
                 }
 
+                const ratedDetails = rate.ratedShipmentDetails || [];
+                const preferredDetail =
+                    ratedDetails.find((d: any) => d.rateType === "ACCOUNT") ||
+                    ratedDetails.find((d: any) => d.rateType === "LIST") ||
+                    ratedDetails[0];
+
                 return {
                     serviceCode: rate.serviceType,
                     serviceName: this.getServiceName(rate.serviceType),
-                    cost: parseFloat(rate.ratedShipmentDetails?.[0]?.totalNetCharge || "0"),
-                    currency: rate.ratedShipmentDetails?.[0]?.currency || "USD",
+                    cost: parseFloat(
+                        preferredDetail?.totalNetCharge ??
+                        preferredDetail?.totalNetFedExCharge ??
+                        "0"
+                    ),
+                    currency: preferredDetail?.currency || "USD",
                     estimatedDays: estimate,
                 };
             }),
@@ -219,8 +282,8 @@ export class FedExCarrier implements ICarrier {
                         address: this.formatAddress(shipment.recipient),
                     },
                 ],
-                shipDatestamp: new Date().toISOString().split("T")[0],
-                serviceType: shipment.serviceCode || this.settings.default_service_code || "FDXG",
+                shipDatestamp: this.getBusinessShipDate(),
+                serviceType: this.normalizeServiceType(shipment.serviceCode),
                 packagingType: "YOUR_PACKAGING",
                 pickupType: "USE_SCHEDULED_PICKUP",
                 blockInsightVisibility: false,
@@ -234,18 +297,18 @@ export class FedExCarrier implements ICarrier {
                 requestedPackageLineItems: shipment.packages.map((pkg: any) => ({
                     weight: {
                         units: "LB",
-                        value: pkg.weight,
+                        value: Math.max(0.1, Number(pkg.weight) || 1),
                     },
                     dimensions: {
-                        length: pkg.length,
-                        width: pkg.width,
-                        height: pkg.height,
+                        length: Math.max(1, Math.round(Number(pkg.length) || 6)),
+                        width: Math.max(1, Math.round(Number(pkg.width) || 4)),
+                        height: Math.max(1, Math.round(Number(pkg.height) || 4)),
                         units: "IN",
                     },
                 })),
             },
             accountNumber: {
-                value: this.settings.account_number,
+                value: this.settings.account_number?.trim(),
             },
         };
 
@@ -283,17 +346,19 @@ export class FedExCarrier implements ICarrier {
         const trackingNumber = output.pieceResponses?.[0]?.trackingNumber;
         const labelUrl = output.pieceResponses?.[0]?.packageDocuments?.[0]?.url;
 
-        // Download the label PDF from URL and convert to base64
+        // Download the label PDF from URL and convert to base64 safely in chunks
         let labelData = "";
         if (labelUrl) {
             try {
                 const labelResponse = await fetch(labelUrl);
                 const labelBlob = await labelResponse.arrayBuffer();
-                labelData = btoa(String.fromCharCode(...new Uint8Array(labelBlob)));
+                labelData = this.arrayBufferToBase64(labelBlob);
             } catch (error) {
                 console.error("Error downloading FedEx label:", error);
             }
         }
+
+        const resolvedServiceType = this.normalizeServiceType(shipment.serviceCode);
 
         return {
             success: true,
@@ -302,45 +367,98 @@ export class FedExCarrier implements ICarrier {
             labelData,
             labelUrl,
             labelFormat: "PDF",
-            serviceName: this.getServiceName(shipment.serviceCode || this.settings.default_service_code),
+            serviceName: this.getServiceName(resolvedServiceType),
             cost: parseFloat(output.completedShipmentDetail?.shipmentRating?.shipmentRateDetails?.[0]?.totalNetFreight || "0"),
             totalCost: parseFloat(output.completedShipmentDetail?.shipmentRating?.shipmentRateDetails?.[0]?.totalNetCharge || "0"),
             rawResponse: data,
         };
     }
 
+    private formatCloseTime(closeTime?: string): string {
+        if (!closeTime) return "17:00:00";
+        const trimmed = String(closeTime).trim();
+        // Handle ISO datetime like "2026-12-15T17:00:00-05:00" -> "17:00:00"
+        const isoMatch = trimmed.match(/T(\d{2}:\d{2}(?::\d{2})?)/);
+        if (isoMatch) {
+            return isoMatch[1].length === 5 ? `${isoMatch[1]}:00` : isoMatch[1];
+        }
+        // Handle "HH:mm" or "HH:mm:ss"
+        const timeMatch = trimmed.match(/^(\d{2}:\d{2})(?::(\d{2}))?$/);
+        if (timeMatch) {
+            return `${timeMatch[1]}:${timeMatch[2] || "00"}`;
+        }
+        return "17:00:00";
+    }
+
+    private formatReadyTimestamp(readyTime?: string, fallbackDate?: string): string {
+        if (readyTime) {
+            const parsed = new Date(readyTime);
+            if (!isNaN(parsed.getTime())) {
+                return parsed.toISOString().replace(/\.\d{3}Z$/, "Z");
+            }
+            // If already YYYY-MM-DDTHH:mm:ss without timezone, return as-is
+            if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/.test(readyTime)) {
+                return readyTime;
+            }
+        }
+        const datePart = fallbackDate && /^\d{4}-\d{2}-\d{2}$/.test(fallbackDate)
+            ? fallbackDate
+            : this.getBusinessShipDate();
+        return `${datePart}T14:00:00Z`;
+    }
+
     async schedulePickup(pickup: any) {
         const token = await this.getToken('ship');
 
-        const requestBody = {
+        const inferredCarrierCode = this.inferCarrierCode(
+            pickup.serviceCode || pickup.shipmentData?.service_code
+        );
+
+        const rawPhone = String(pickup.phone || this.settings.shipper_phone || "0000000000").replace(/\D/g, "");
+        const cleanPhone = rawPhone.length >= 10 ? rawPhone.slice(-10) : "0000000000";
+
+        const normalizedDate = pickup.date && /^\d{8}$/.test(String(pickup.date))
+            ? `${String(pickup.date).slice(0, 4)}-${String(pickup.date).slice(4, 6)}-${String(pickup.date).slice(6, 8)}`
+            : pickup.date;
+
+        const readyDateTimestamp = this.formatReadyTimestamp(pickup.readyTime, normalizedDate);
+        const customerCloseTime = this.formatCloseTime(pickup.closeTime);
+        const pickupDateType = this.isFutureDate(pickup.readyTime || normalizedDate || readyDateTimestamp)
+            ? "FUTURE_DAY"
+            : "SAME_DAY";
+
+        const totalWeightVal = Math.max(1, Number(Number(pickup.totalWeight || 1).toFixed(2)));
+        const packageCountVal = Math.max(1, Math.round(Number(pickup.packageCount || 1)));
+
+        const requestBody: Record<string, any> = {
             associatedAccountNumber: {
-                value: this.settings.account_number,
+                value: this.settings.account_number?.trim(),
             },
-            carrierCode: pickup.serviceCode || this.settings.default_service_code,
             originDetail: {
+                pickupAddressType: "OTHER",
                 pickupLocation: {
                     contact: {
-                        personName: pickup.contactName || "Shipping Department",
-                        phoneNumber: pickup.phone || this.settings.shipper_phone,
-                        companyName: pickup.companyName || this.settings.shipper_name,
+                        personName: pickup.contactName || this.settings.shipper_name || "Shipping Department",
+                        phoneNumber: cleanPhone,
+                        companyName: pickup.companyName || this.settings.shipper_name || "Liv Well Research Labs",
                     },
                     address: this.formatAddress(pickup.address || this.settings.shipper_address),
                 },
-                readyDateTimestamp: pickup.readyTime,
-                customerCloseTime: pickup.closeTime,
-                pickupDateType: this.isFutureDate(pickup.readyTime) ? "FUTURE_DAY" : "SAME_DAY",
-                remarks: pickup.instructions,
+                packageLocation: pickup.packageLocation || "FRONT",
+                readyDateTimestamp,
+                customerCloseTime,
+                pickupDateType,
             },
-            packageDetails: {
-                count: pickup.packageCount || 1,
-                weight: {
-                    units: "LB",
-                    value: pickup.totalWeight || 1,
-                },
+            carrierCode: inferredCarrierCode,
+            packageCount: packageCountVal,
+            totalWeight: {
+                units: "LB",
+                value: totalWeightVal,
             },
+            ...(pickup.instructions ? { remarks: String(pickup.instructions).slice(0, 60) } : {}),
         };
 
-        console.log("FedEx Pickup Request:", requestBody);
+        console.log("FedEx Pickup Request:", JSON.stringify(requestBody));
 
         const response = await fetch(`${this.apiUrl}/pickup/v1/pickups`, {
             method: "POST",
@@ -367,10 +485,15 @@ export class FedExCarrier implements ICarrier {
         }
 
         const data = await response.json();
+        const confirmationCode = data.output?.pickupConfirmationCode;
 
         return {
             success: true,
-            confirmationNumber: data.output?.pickupConfirmationCode,
+            confirmationNumber: confirmationCode !== undefined && confirmationCode !== null
+                ? String(confirmationCode)
+                : "",
+            location: data.output?.location || undefined,
+            carrierCode: inferredCarrierCode,
             rawResponse: data,
         };
     }
@@ -468,7 +591,7 @@ export class FedExCarrier implements ICarrier {
         };
     }
 
-    async cancelPickup(confirmationNumber: string, scheduledDate?: string, serviceCode?: string) {
+    async cancelPickup(confirmationNumber: string, scheduledDate?: string, serviceCode?: string, location?: string) {
         const token = await this.getToken('ship');
 
         // Formatted date YYYY-MM-DD
@@ -476,43 +599,22 @@ export class FedExCarrier implements ICarrier {
         if (scheduledDate && scheduledDate.length === 8 && !scheduledDate.includes("-")) {
             // Convert YYYYMMDD to YYYY-MM-DD
             formattedDate = `${scheduledDate.substring(0, 4)}-${scheduledDate.substring(4, 6)}-${scheduledDate.substring(6, 8)}`;
+        } else if (scheduledDate && scheduledDate.includes("T")) {
+            formattedDate = scheduledDate.split("T")[0];
         }
 
         // Determine carrier code (FDXE vs FDXG)
-        let carrierCode = "FDXG"; // Default to Ground
-        const codeToCheck = serviceCode || this.settings.default_service_code;
+        const carrierCode = this.inferCarrierCode(serviceCode);
+        console.log(`Cancelling Pickup - Service: ${serviceCode || this.settings.default_service_code}, Inferred Carrier: ${carrierCode}`);
 
-        if (codeToCheck) {
-            const upperCode = codeToCheck.toUpperCase();
-            if (upperCode === "FEDEX_GROUND" ||
-                upperCode === "FDXG" ||
-                upperCode === "FEDEX_HOME_DELIVERY" ||
-                upperCode.includes("GROUND")) {
-                carrierCode = "FDXG";
-            } else {
-                // Assume Express for everything else (Overnight, 2Day, etc.)
-                carrierCode = "FDXE";
-            }
-        }
-
-        console.log(`Cancelling Pickup - Service: ${codeToCheck}, Inferred Carrier: ${carrierCode}`);
-
-        const requestBody = {
+        const requestBody: Record<string, any> = {
             associatedAccountNumber: {
-                value: this.settings.account_number
+                value: this.settings.account_number?.trim()
             },
-            pickupConfirmationCode: confirmationNumber,
+            pickupConfirmationCode: String(confirmationNumber).trim(),
             scheduledDate: formattedDate,
-            // location: "FRONT",
-            // remarks: "Cancelled by user via VialFlow",
             carrierCode: carrierCode,
-            // accountAddressOfRecord: {
-            //     streetLines: [this.settings.shipper_address?.address_line1 || ""],
-            //     city: this.settings.shipper_address?.city || "",
-            //     stateOrProvinceCode: this.settings.shipper_address?.state_code || "",
-            //     postalCode: this.settings.shipper_address?.postal_code || "",
-            //     countryCode: this.settings.shipper_address?.country_code || "US"
-            // }
+            ...(location ? { location } : {}),
         };
 
         console.log("Cancel Pickup Request:", requestBody);
@@ -550,13 +652,18 @@ export class FedExCarrier implements ICarrier {
     }
 
     private formatAddress(address: any) {
+        const addr = address?.address || address || {};
+        const line1 = String(addr.line1 || addr.address_line1 || addr.street1 || "").trim();
+        const line2 = String(addr.line2 || addr.address_line2 || addr.street2 || "").trim();
+        const streetLines = line2 ? [line1, line2] : [line1];
+
         return {
-            streetLines: [address.address?.line1 || address.line1],
-            city: address.address?.city || address.city,
-            stateOrProvinceCode: address.address?.state || address.state,
-            postalCode: address.address?.postal_code || address.postal_code || address.address?.zip || address.zip,
-            countryCode: address.address?.country || address.country || "US",
-            residential: false,
+            streetLines,
+            city: String(addr.city || "").trim(),
+            stateOrProvinceCode: String(addr.state || addr.state_code || "").trim().toUpperCase(),
+            postalCode: String(addr.postal_code || addr.zip || "").trim(),
+            countryCode: String(addr.country || addr.country_code || "US").trim().toUpperCase() || "US",
+            residential: Boolean(addr.residential ?? false),
         };
     }
 
@@ -576,6 +683,8 @@ export class FedExCarrier implements ICarrier {
     private getServiceName(code: string): string {
         const services: Record<string, string> = {
             "FEDEX_GROUND": "FedEx Ground",
+            "GROUND_HOME_DELIVERY": "FedEx Home Delivery",
+            "FEDEX_HOME_DELIVERY": "FedEx Home Delivery",
             "FEDEX_2_DAY": "FedEx 2Day",
             "FEDEX_2_DAY_AM": "FedEx 2Day A.M.",
             "FEDEX_EXPRESS_SAVER": "FedEx Express Saver",
@@ -592,21 +701,125 @@ export class FedExCarrier implements ICarrier {
     }
     private isFutureDate(readyTime: string): boolean {
         try {
-            // readyTime is in YYYY-MM-DDTHH:mm:ss format
+            // Compare pickup date against today's date in Eastern Time (America/New_York)
             const pickupDateStr = readyTime.split('T')[0];
-            const now = new Date().toISOString().split('T')[0];
-            return pickupDateStr > now;
+            const todayET = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+            return pickupDateStr > todayET;
         } catch (e) {
             return false;
         }
     }
 
     async validateAddress(address: any) {
-        // FedEx address validation API implementation if needed
-        return {
-            valid: true,
-            suggestions: [],
-            note: "FedEx validation not implemented, skipping."
-        };
+        try {
+            const token = await this.getToken('ship');
+            const formatted = this.formatAddress(address);
+
+            const requestBody = {
+                inEffectAsOfTimestamp: new Date().toISOString().split("T")[0],
+                validateAddressControlParameters: {
+                    includeResolutionTokens: true,
+                },
+                addressesToValidate: [
+                    {
+                        address: {
+                            streetLines: formatted.streetLines,
+                            city: formatted.city,
+                            stateOrProvinceCode: formatted.stateOrProvinceCode,
+                            postalCode: formatted.postalCode,
+                            countryCode: formatted.countryCode,
+                        },
+                    },
+                ],
+            };
+
+            const response = await fetch(`${this.apiUrl}/address/v1/addresses/resolve`, {
+                method: "POST",
+                headers: {
+                    "Content-Type": "application/json",
+                    "Authorization": `Bearer ${token}`,
+                    "X-locale": "en_US",
+                },
+                body: JSON.stringify(requestBody),
+            });
+
+            if (!response.ok) {
+                const errText = await response.text();
+                console.warn("FedEx Address Validation API unavailable or rejected:", errText);
+                return {
+                    valid: true,
+                    validation_value: "valid",
+                    suggestions: [],
+                    changed_attributes: [],
+                    note: "FedEx address validation not enabled on project; skipping.",
+                };
+            }
+
+            const data = await response.json();
+            const resolved = data.output?.resolvedAddresses?.[0];
+            if (!resolved) {
+                return {
+                    valid: true,
+                    validation_value: "valid",
+                    suggestions: [],
+                    changed_attributes: [],
+                };
+            }
+
+            const attrs = resolved.attributes || {};
+            const dpv = attrs.DPV === "true" || attrs.DPV === true;
+            const resolvedFlag = attrs.Resolved === "true" || attrs.Resolved === true;
+            const isValid = dpv || resolvedFlag;
+
+            const suggestedLine1 = resolved.streetLinesToken?.[0] || formatted.streetLines[0];
+            const suggestedLine2 = resolved.streetLinesToken?.[1] || formatted.streetLines[1] || "";
+            const suggestedCity = resolved.city || formatted.city;
+            const suggestedState = resolved.stateOrProvinceCode || formatted.stateOrProvinceCode;
+            const suggestedPostal = resolved.postalCode || formatted.postalCode;
+
+            const changedAttributes: string[] = [];
+            if (suggestedLine1.toUpperCase() !== (formatted.streetLines[0] || "").toUpperCase()) {
+                changedAttributes.push("street1");
+            }
+            if (suggestedCity.toUpperCase() !== formatted.city.toUpperCase()) {
+                changedAttributes.push("city");
+            }
+            if (suggestedState.toUpperCase() !== formatted.stateOrProvinceCode.toUpperCase()) {
+                changedAttributes.push("state");
+            }
+            if (suggestedPostal.slice(0, 5) !== formatted.postalCode.slice(0, 5)) {
+                changedAttributes.push("zip");
+            }
+
+            const suggestion = {
+                line1: suggestedLine1,
+                line2: suggestedLine2,
+                city: suggestedCity,
+                state: suggestedState,
+                postal_code: suggestedPostal,
+                country: resolved.countryCode || formatted.countryCode || "US",
+            };
+
+            return {
+                valid: isValid,
+                validation_value: !isValid
+                    ? "invalid"
+                    : changedAttributes.length > 0
+                    ? "partially_valid"
+                    : "valid",
+                suggestions: [suggestion],
+                changed_attributes: changedAttributes,
+                classification: resolved.classification,
+            };
+        } catch (err: any) {
+            console.warn("FedEx validateAddress error (non-blocking):", err?.message || err);
+            return {
+                valid: true,
+                validation_value: "valid",
+                suggestions: [],
+                changed_attributes: [],
+                note: "FedEx address validation skipped due to error.",
+            };
+        }
     }
 }

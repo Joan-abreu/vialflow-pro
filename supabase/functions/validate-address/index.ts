@@ -1,6 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts"
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
-import { UPSCarrier } from '../_shared/carriers/ups.ts'
+import { FedExCarrier } from '../_shared/carriers/fedex.ts'
 import { ShippoCarrier } from '../_shared/carriers/shippo.ts'
 
 export const corsHeaders = {
@@ -42,17 +42,30 @@ serve(async (req) => {
             )
         }
 
+        const fedexSettings = carriersData.find(c => c.carrier === 'FEDEX');
         const shippoSettings = carriersData.find(c => c.carrier === 'SHIPPO');
-        
-        let result: any = { valid: true, suggestions: [], note: "Validation skipped (no Shippo carrier found)" };
 
-        // USE SHIPPO V2 EXCLUSIVELY
-        if (shippoSettings && shippoSettings.api_key) {
+        let result: any = {
+            valid: true,
+            validation_value: "valid",
+            suggestions: [],
+            changed_attributes: [],
+            note: "Validation skipped (no supported carrier active)"
+        };
+
+        // Prefer FedEx Direct Address Validation when FedEx is active
+        if (fedexSettings && fedexSettings.client_id && fedexSettings.client_secret) {
+            try {
+                const fedex = new FedExCarrier(fedexSettings);
+                result = await fedex.validateAddress(address);
+            } catch (e: any) {
+                console.warn("FedEx validation failed:", e.message);
+                result.note = `FedEx validation error: ${e.message}`;
+            }
+        } else if (shippoSettings && shippoSettings.api_key) {
             try {
                 const shippo = new ShippoCarrier(shippoSettings);
-                const shippoResult = await shippo.validateAddress(address);
-                
-                result = shippoResult;
+                result = await shippo.validateAddress(address);
             } catch (e: any) {
                 console.warn("Shippo validation failed:", e.message);
                 result.note = `Shippo validation error: ${e.message}`;

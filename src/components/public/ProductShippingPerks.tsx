@@ -237,10 +237,16 @@ export const ProductShippingPerks = ({
                 </div>
                 <div className="space-y-0.5 min-w-0">
                     <div className="text-xs sm:text-sm font-semibold text-foreground">
-                        Arrives {arrivalRange.from ? `${arrivalRange.from} – ${arrivalRange.to}` : `in ${config.estimatedDeliveryDays.min}–${config.estimatedDeliveryDays.max} business days`}
+                        {arrivalRange.from
+                            ? arrivalRange.from === arrivalRange.to
+                                ? `Arrives ${arrivalRange.from}`
+                                : `Arrives ${arrivalRange.from} – ${arrivalRange.to}`
+                            : config.estimatedDeliveryDays.min === config.estimatedDeliveryDays.max
+                            ? `Arrives in ${config.estimatedDeliveryDays.min} business days`
+                            : `Arrives in ${config.estimatedDeliveryDays.min}–${config.estimatedDeliveryDays.max} business days`}
                     </div>
                     <p className="text-[11px] sm:text-xs text-muted-foreground">
-                        Standard carrier ground delivery
+                        FedEx 2Day flat-rate shipping ($7.99)
                     </p>
                 </div>
             </div>
@@ -267,10 +273,10 @@ export const ProductShippingPerks = ({
                 </div>
                 <div className="space-y-0.5 min-w-0">
                     <div className="text-xs sm:text-sm font-semibold text-foreground">
-                        Overnight and 2-day express options
+                        FedEx Express Overnight upgrades available
                     </div>
                     <p className="text-[11px] sm:text-xs text-muted-foreground">
-                        Select your preferred speed at checkout
+                        Upgrade to Standard or Priority Overnight at checkout
                     </p>
                 </div>
             </div>

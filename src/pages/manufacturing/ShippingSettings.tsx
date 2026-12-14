@@ -42,12 +42,523 @@ interface CarrierSettings {
     config: any;
 }
 
+interface CarrierFormProps {
+    carrier: CarrierSettings;
+    saving: boolean;
+    onSave: (formData: CarrierSettings) => Promise<boolean>;
+    onToggleActive: (carrierName: string, checked: boolean) => Promise<void>;
+    onToggleProduction: (carrierName: string, checked: boolean, nextApiUrl?: string) => Promise<void>;
+}
+
+const CarrierForm = ({
+    carrier,
+    saving,
+    onSave,
+    onToggleActive,
+    onToggleProduction,
+}: CarrierFormProps) => {
+    const [formData, setFormData] = useState<CarrierSettings>(carrier);
+    const [showSecret, setShowSecret] = useState(false);
+    const [showTrackSecret, setShowTrackSecret] = useState(false);
+    const [isDirty, setIsDirty] = useState(false);
+
+    useEffect(() => {
+        if (!isDirty) {
+            setFormData(carrier);
+        }
+    }, [carrier, isDirty]);
+
+    const handleChange = (field: keyof CarrierSettings, value: any) => {
+        setIsDirty(true);
+        setFormData(prev => ({ ...prev, [field]: value }));
+    };
+
+    const handleAddressChange = (field: string | any, value?: string) => {
+        setIsDirty(true);
+        if (typeof field === 'object' && !value) {
+            setFormData(prev => ({
+                ...prev,
+                shipper_address: {
+                    ...(prev.shipper_address || {}),
+                    ...field
+                }
+            }));
+            return;
+        }
+
+        setFormData(prev => ({
+            ...prev,
+            shipper_address: {
+                ...(prev.shipper_address || {}),
+                [field]: value
+            }
+        }));
+    };
+
+    const handleSaveClick = async () => {
+        const success = await onSave(formData);
+        if (success) {
+            setIsDirty(false);
+        }
+    };
+
+    return (
+        <div className="space-y-6">
+            {/* Status Section */}
+            <Card>
+                <CardHeader>
+                    <div className="flex items-center justify-between">
+                        <div>
+                            <CardTitle className="flex items-center gap-2">
+                                <Package className="h-5 w-5" />
+                                {carrier.carrier} Configuration
+                            </CardTitle>
+                            <CardDescription>
+                                Configure API credentials and settings for {carrier.carrier}
+                            </CardDescription>
+                        </div>
+                        <div className="flex items-center gap-4">
+                            <Badge variant={formData.is_active ? "default" : "secondary"}>
+                                {formData.is_active ? "Active" : "Inactive"}
+                            </Badge>
+                            <Badge variant={formData.is_production ? "destructive" : "outline"}>
+                                {formData.is_production ? "Production" : "Sandbox"}
+                            </Badge>
+                        </div>
+                    </div>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="flex items-center justify-between">
+                        <div className="space-y-0.5">
+                            <Label>Enable {carrier.carrier}</Label>
+                            <p className="text-sm text-muted-foreground">
+                                Activate this carrier for shipping
+                            </p>
+                        </div>
+                        <Switch
+                            checked={formData.is_active}
+                            onCheckedChange={(checked) => {
+                                setFormData(prev => ({ ...prev, is_active: checked }));
+                                onToggleActive(carrier.carrier, checked);
+                            }}
+                        />
+                    </div>
+
+                    <Separator />
+
+                    <div className="flex items-center justify-between">
+                        <div className="space-y-0.5">
+                            <Label>Production Mode</Label>
+                            <p className="text-sm text-muted-foreground">
+                                Use production API (charges real money)
+                            </p>
+                        </div>
+                        <Switch
+                            checked={formData.is_production}
+                            onCheckedChange={(checked) => {
+                                const autoApiUrl =
+                                    carrier.carrier === "FEDEX"
+                                        ? checked
+                                            ? "https://apis.fedex.com"
+                                            : "https://apis-sandbox.fedex.com"
+                                        : carrier.carrier === "UPS"
+                                        ? checked
+                                            ? "https://onlinetools.ups.com/api"
+                                            : "https://wwwcie.ups.com/api"
+                                        : undefined;
+
+                                setFormData(prev => ({
+                                    ...prev,
+                                    is_production: checked,
+                                    ...(autoApiUrl ? { api_url: autoApiUrl } : {}),
+                                }));
+                                onToggleProduction(carrier.carrier, checked, autoApiUrl);
+                            }}
+                        />
+                    </div>
+
+                    {!formData.is_production && (
+                        <Alert>
+                            <AlertCircle className="h-4 w-4" />
+                            <AlertDescription>
+                                Sandbox mode is active. No real charges will be made.
+                            </AlertDescription>
+                        </Alert>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* API Credentials */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>API Credentials</CardTitle>
+                    <CardDescription>
+                        Enter your {carrier.carrier} API credentials
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="grid gap-4">
+                        {carrier.carrier !== "SHIPPO" && (
+                            <div className="space-y-2">
+                                <Label htmlFor={`${carrier.carrier}_client_id`}>Client ID (Shipping)</Label>
+                                <Input
+                                    id={`${carrier.carrier}_client_id`}
+                                    name={`${carrier.carrier}_client_id`}
+                                    autoComplete="off"
+                                    value={formData.client_id || ""}
+                                    onChange={(e) => handleChange('client_id', e.target.value)}
+                                    placeholder="Enter client ID"
+                                />
+                            </div>
+                        )}
+
+                        {carrier.carrier !== "SHIPPO" && (
+                            <div className="space-y-2">
+                                <Label htmlFor={`${carrier.carrier}_client_secret`}>Client Secret (Shipping)</Label>
+                                <div className="relative">
+                                    <Input
+                                        id={`${carrier.carrier}_client_secret`}
+                                        name={`${carrier.carrier}_client_secret`}
+                                        autoComplete="new-password"
+                                        type={showSecret ? "text" : "password"}
+                                        value={formData.client_secret || ""}
+                                        onChange={(e) => handleChange('client_secret', e.target.value)}
+                                        placeholder="Enter client secret"
+                                        className="pr-10"
+                                    />
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="absolute right-0 top-0 h-full"
+                                        onClick={() => setShowSecret(prev => !prev)}
+                                    >
+                                        {showSecret ? (
+                                            <EyeOff className="h-4 w-4" />
+                                        ) : (
+                                            <Eye className="h-4 w-4" />
+                                        )}
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+
+                        {carrier.carrier === "SHIPPO" && (
+                            <div className="space-y-2">
+                                <Label htmlFor={`${carrier.carrier}_api_token`}>Shippo API Token</Label>
+                                <div className="relative">
+                                    <Input
+                                        id={`${carrier.carrier}_api_token`}
+                                        name={`${carrier.carrier}_api_token`}
+                                        autoComplete="new-password"
+                                        type={showSecret ? "text" : "password"}
+                                        value={formData.api_key || ""}
+                                        onChange={(e) => handleChange('api_key', e.target.value)}
+                                        placeholder="shippo_test_..."
+                                        className="pr-10"
+                                    />
+                                    <Button
+                                        type="button"
+                                        variant="ghost"
+                                        size="icon"
+                                        className="absolute right-0 top-0 h-full"
+                                        onClick={() => setShowSecret(prev => !prev)}
+                                    >
+                                        {showSecret ? (
+                                            <EyeOff className="h-4 w-4" />
+                                        ) : (
+                                            <Eye className="h-4 w-4" />
+                                        )}
+                                    </Button>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                    Use your {formData.is_production ? 'Live' : 'Test'} token from the Shippo dashboard.
+                                </p>
+                            </div>
+                        )}
+
+                        {carrier.carrier === "FEDEX" && (
+                            <>
+                                <div className="space-y-2">
+                                    <Label htmlFor={`${carrier.carrier}_tracking_client_id`}>Tracking Client ID (Optional)</Label>
+                                    <Input
+                                        id={`${carrier.carrier}_tracking_client_id`}
+                                        name={`${carrier.carrier}_tracking_client_id`}
+                                        autoComplete="off"
+                                        value={formData.tracking_client_id || ""}
+                                        onChange={(e) => handleChange('tracking_client_id', e.target.value)}
+                                        placeholder="Enter tracking-specific client ID"
+                                    />
+                                    <p className="text-xs text-muted-foreground">
+                                        Use this if your tracking credentials are different from shipping
+                                    </p>
+                                </div>
+
+                                <div className="space-y-2">
+                                    <Label htmlFor={`${carrier.carrier}_tracking_client_secret`}>Tracking Client Secret (Optional)</Label>
+                                    <div className="relative">
+                                        <Input
+                                            id={`${carrier.carrier}_tracking_client_secret`}
+                                            name={`${carrier.carrier}_tracking_client_secret`}
+                                            autoComplete="new-password"
+                                            type={showTrackSecret ? "text" : "password"}
+                                            value={formData.tracking_client_secret || ""}
+                                            onChange={(e) => handleChange('tracking_client_secret', e.target.value)}
+                                            placeholder="Enter tracking-specific client secret"
+                                            className="pr-10"
+                                        />
+                                        <Button
+                                            type="button"
+                                            variant="ghost"
+                                            size="icon"
+                                            className="absolute right-0 top-0 h-full"
+                                            onClick={() => setShowTrackSecret(prev => !prev)}
+                                        >
+                                            {showTrackSecret ? (
+                                                <EyeOff className="h-4 w-4" />
+                                            ) : (
+                                                <Eye className="h-4 w-4" />
+                                            )}
+                                        </Button>
+                                    </div>
+                                </div>
+                            </>
+                        )}
+
+                        {carrier.carrier !== "SHIPPO" && (
+                            <div className="space-y-2">
+                                <Label htmlFor={`${carrier.carrier}_account_number`}>Account Number</Label>
+                                <Input
+                                    id={`${carrier.carrier}_account_number`}
+                                    name={`${carrier.carrier}_account_number`}
+                                    autoComplete="off"
+                                    value={formData.account_number || ""}
+                                    onChange={(e) => handleChange('account_number', e.target.value)}
+                                    placeholder="Enter account number"
+                                />
+                            </div>
+                        )}
+
+
+                        {carrier.carrier === "FEDEX" && (
+                            <div className="space-y-2">
+                                <Label htmlFor="meter_number">Meter Number (Optional)</Label>
+                                <Input
+                                    id="meter_number"
+                                    value={formData.meter_number || ""}
+                                    onChange={(e) => handleChange('meter_number', e.target.value)}
+                                    placeholder="Enter meter number (not required for modern API)"
+                                />
+                                <p className="text-xs text-muted-foreground">
+                                    Meter number is optional in recent FedEx REST API versions
+                                </p>
+                            </div>
+                        )}
+
+                        <div className="space-y-2">
+                            <Label htmlFor="api_url">API URL</Label>
+                            <Input
+                                id="api_url"
+                                value={formData.api_url || ""}
+                                onChange={(e) => handleChange('api_url', e.target.value)}
+                                placeholder="https://api.carrier.com"
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {formData.is_production ? "Production API URL" : "Sandbox API URL"}
+                            </p>
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Shipper Information */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Shipper Information</CardTitle>
+                    <CardDescription>
+                        Your company's shipping address and contact info
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="grid gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="shipper_name">Company Name</Label>
+                            <Input
+                                id="shipper_name"
+                                value={formData.shipper_name || ""}
+                                onChange={(e) => handleChange('shipper_name', e.target.value)}
+                                placeholder="Liv Well Research Labs"
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="address_line1">Address Line 1</Label>
+                            <AddressAutocomplete
+                                value={formData.shipper_address?.line1 || ""}
+                                onChange={(val) => handleAddressChange('line1', val)}
+                                onSelectAddress={(addr) => handleAddressChange(addr)}
+                                placeholder="Start typing your address..."
+                            />
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="city">City</Label>
+                                <Input
+                                    id="city"
+                                    value={formData.shipper_address?.city || ""}
+                                    onChange={(e) => handleAddressChange('city', e.target.value)}
+                                    placeholder="Pompano Beach"
+                                />
+                            </div>
+
+                            <div className="space-y-2">
+                                <Label htmlFor="state">State</Label>
+                                <Input
+                                    id="state"
+                                    value={formData.shipper_address?.state || formData.shipper_address?.state_code || ""}
+                                    onChange={(e) => handleAddressChange('state', e.target.value.toUpperCase())}
+                                    placeholder="FL"
+                                    maxLength={2}
+                                />
+                            </div>
+                        </div>
+
+                        <div className="grid grid-cols-2 gap-4">
+                            <div className="space-y-2">
+                                <Label htmlFor="zip">ZIP Code</Label>
+                                <Input
+                                    id="zip"
+                                    value={formData.shipper_address?.zip || formData.shipper_address?.postal_code || ""}
+                                    onChange={(e) => handleAddressChange('zip', e.target.value)}
+                                    placeholder="33069"
+                                />
+                            </div>
+
+                            <div className="space-y-2 opacity-70">
+                                <Label htmlFor="country">Country</Label>
+                                <Input
+                                    id="country"
+                                    value="US"
+                                    readOnly
+                                    className="bg-muted cursor-not-allowed"
+                                />
+                            </div>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="shipper_phone">Phone</Label>
+                            <Input
+                                id="shipper_phone"
+                                value={formData.shipper_phone || ""}
+                                onChange={(e) => handleChange('shipper_phone', e.target.value)}
+                                placeholder="1234567890"
+                            />
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="shipper_email">Email</Label>
+                            <Input
+                                id="shipper_email"
+                                type="email"
+                                value={formData.shipper_email || ""}
+                                onChange={(e) => handleChange('shipper_email', e.target.value)}
+                                placeholder="shipping@livwellresearch.com"
+                            />
+                        </div>
+                    </div>
+                </CardContent>
+            </Card>
+
+            {/* Default Settings */}
+            <Card>
+                <CardHeader>
+                    <CardTitle>Default Settings</CardTitle>
+                    <CardDescription>
+                        Default service and package type
+                    </CardDescription>
+                </CardHeader>
+                <CardContent className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                        <div className="space-y-2">
+                            <Label htmlFor="default_service_code">Default Service Code</Label>
+                            <Input
+                                id="default_service_code"
+                                value={formData.default_service_code || ""}
+                                onChange={(e) => handleChange('default_service_code', e.target.value)}
+                                placeholder={carrier.carrier === "UPS" ? "03 (Ground)" : "FEDEX_2_DAY"}
+                            />
+                            <p className="text-xs text-muted-foreground">
+                                {carrier.carrier === "UPS" && "UPS: 01=Next Day, 02=2nd Day, 03=Ground"}
+                                {carrier.carrier === "FEDEX" && "FedEx: FEDEX_2_DAY, STANDARD_OVERNIGHT, PRIORITY_OVERNIGHT"}
+                            </p>
+                        </div>
+
+                        <div className="space-y-2">
+                            <Label htmlFor="default_package_type">Default Package Type</Label>
+                            <Input
+                                id="default_package_type"
+                                value={formData.default_package_type || ""}
+                                onChange={(e) => handleChange('default_package_type', e.target.value)}
+                                placeholder="02 (Package)"
+                            />
+                        </div>
+                    </div>
+
+                    {carrier.carrier === "SHIPPO" && (
+                        <>
+                            <Separator className="my-4" />
+                            <div className="space-y-4">
+                                <h4 className="text-sm font-medium">Shippo Specific Settings</h4>
+                                <div className="grid grid-cols-2 gap-4">
+                                    <div className="space-y-2">
+                                        <Label htmlFor="label_format">Default Label Format</Label>
+                                        <Select
+                                            value={formData.config?.label_file_type || "PDF"}
+                                            onValueChange={(val) => handleChange('config', { ...formData.config, label_file_type: val })}
+                                        >
+                                            <SelectTrigger id="label_format">
+                                                <SelectValue placeholder="Select label format" />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                                <SelectItem value="PDF">PDF (Letter Size)</SelectItem>
+                                                <SelectItem value="PDF_4x6">PDF (Thermal 4x6)</SelectItem>
+                                                <SelectItem value="ZPLII">ZPL (Thermal)</SelectItem>
+                                                <SelectItem value="PNG">PNG Image</SelectItem>
+                                            </SelectContent>
+                                        </Select>
+                                        <p className="text-xs text-muted-foreground">
+                                            Choose PDF (Letter) for standard paper or PDF (Thermal 4x6)/ZPL for label printers.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+                        </>
+                    )}
+                </CardContent>
+            </Card>
+
+            {/* Save Button */}
+            <div className="flex justify-end">
+                <Button
+                    onClick={handleSaveClick}
+                    disabled={saving}
+                    size="lg"
+                >
+                    {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    <Save className="mr-2 h-4 w-4" />
+                    Save {carrier.carrier} Settings
+                </Button>
+            </div>
+        </div>
+    );
+};
+
 const ShippingSettings = () => {
     const [loading, setLoading] = useState(true);
     const [saving, setSaving] = useState(false);
     const [carriers, setCarriers] = useState<CarrierSettings[]>([]);
-    const [selectedCarrier, setSelectedCarrier] = useState<string>("UPS");
-    const [showSecrets, setShowSecrets] = useState<Record<string, boolean>>({});
+    const [selectedCarrier, setSelectedCarrier] = useState<string>("FEDEX");
 
     useEffect(() => {
         fetchCarriers();
@@ -70,13 +581,22 @@ const ShippingSettings = () => {
         }
     };
 
-    const updateCarrier = async (carrier: string, updates: Partial<CarrierSettings>) => {
+    const updateCarrier = async (carrier: string, updates: Partial<CarrierSettings>): Promise<boolean> => {
         setSaving(true);
         try {
             const payload: Record<string, any> = {
                 ...updates,
                 updated_at: new Date().toISOString(),
             };
+
+            // Trim credential fields and strip trailing slash from api_url
+            if (typeof payload.client_id === "string") payload.client_id = payload.client_id.trim();
+            if (typeof payload.client_secret === "string") payload.client_secret = payload.client_secret.trim();
+            if (typeof payload.tracking_client_id === "string") payload.tracking_client_id = payload.tracking_client_id.trim();
+            if (typeof payload.tracking_client_secret === "string") payload.tracking_client_secret = payload.tracking_client_secret.trim();
+            if (typeof payload.account_number === "string") payload.account_number = payload.account_number.trim();
+            if (typeof payload.api_key === "string") payload.api_key = payload.api_key.trim();
+            if (typeof payload.api_url === "string") payload.api_url = payload.api_url.trim().replace(/\/+$/, "");
 
             // Normalize shipper_address keys so all shipping dialogs & edge functions read the exact same address
             if (payload.shipper_address) {
@@ -113,9 +633,11 @@ const ShippingSettings = () => {
             );
             toast.success(`${carrier} settings updated successfully`);
             await fetchCarriers();
+            return true;
         } catch (error: any) {
             console.error("Error updating carrier:", error);
             toast.error(error?.message || "Failed to update carrier settings");
+            return false;
         } finally {
             setSaving(false);
         }
@@ -125,13 +647,16 @@ const ShippingSettings = () => {
         await updateCarrier(carrier, { is_active: isActive });
     };
 
-    const toggleProduction = async (carrier: string, isProduction: boolean) => {
-        await updateCarrier(carrier, { is_production: isProduction });
+    const toggleProduction = async (carrier: string, isProduction: boolean, nextApiUrl?: string) => {
+        await updateCarrier(carrier, {
+            is_production: isProduction,
+            ...(nextApiUrl ? { api_url: nextApiUrl } : {}),
+        });
     };
 
-    const handleSaveCarrier = async (formData: any) => {
+    const handleSaveCarrier = async (formData: any): Promise<boolean> => {
         const { id, created_at, updated_at, carrier: carrierName, ...updates } = formData;
-        await updateCarrier(carrierName, updates);
+        return await updateCarrier(carrierName, updates);
     };
 
     const initializeShippo = async () => {
@@ -157,485 +682,6 @@ const ShippingSettings = () => {
         } finally {
             setSaving(false);
         }
-    };
-
-    const CarrierForm = ({ carrier }: { carrier: CarrierSettings }) => {
-        const [formData, setFormData] = useState<CarrierSettings>(carrier);
-
-        useEffect(() => {
-            setFormData(carrier);
-        }, [carrier]);
-
-        const handleChange = (field: keyof CarrierSettings, value: any) => {
-            setFormData(prev => ({ ...prev, [field]: value }));
-        };
-
-        const handleAddressChange = (field: string | any, value?: string) => {
-            if (typeof field === 'object' && !value) {
-                // Bulk update from autocomplete
-                setFormData(prev => ({
-                    ...prev,
-                    shipper_address: {
-                        ...(prev.shipper_address || {}),
-                        ...field
-                    }
-                }));
-                return;
-            }
-
-            setFormData(prev => ({
-                ...prev,
-                shipper_address: {
-                    ...(prev.shipper_address || {}),
-                    [field]: value
-                }
-            }));
-        };
-
-        return (
-            <div className="space-y-6">
-                {/* Status Section */}
-                <Card>
-                    <CardHeader>
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <CardTitle className="flex items-center gap-2">
-                                    <Package className="h-5 w-5" />
-                                    {carrier.carrier} Configuration
-                                </CardTitle>
-                                <CardDescription>
-                                    Configure API credentials and settings for {carrier.carrier}
-                                </CardDescription>
-                            </div>
-                            <div className="flex items-center gap-4">
-                                <Badge variant={formData.is_active ? "default" : "secondary"}>
-                                    {formData.is_active ? "Active" : "Inactive"}
-                                </Badge>
-                                <Badge variant={formData.is_production ? "destructive" : "outline"}>
-                                    {formData.is_production ? "Production" : "Sandbox"}
-                                </Badge>
-                            </div>
-                        </div>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="flex items-center justify-between">
-                            <div className="space-y-0.5">
-                                <Label>Enable {carrier.carrier}</Label>
-                                <p className="text-sm text-muted-foreground">
-                                    Activate this carrier for shipping
-                                </p>
-                            </div>
-                            <Switch
-                                checked={formData.is_active}
-                                onCheckedChange={(checked) => {
-                                    handleChange('is_active', checked);
-                                    toggleCarrierActive(carrier.carrier, checked);
-                                }}
-                            />
-                        </div>
-
-                        <Separator />
-
-                        <div className="flex items-center justify-between">
-                            <div className="space-y-0.5">
-                                <Label>Production Mode</Label>
-                                <p className="text-sm text-muted-foreground">
-                                    Use production API (charges real money)
-                                </p>
-                            </div>
-                            <Switch
-                                checked={formData.is_production}
-                                onCheckedChange={(checked) => {
-                                    handleChange('is_production', checked);
-                                    toggleProduction(carrier.carrier, checked);
-                                }}
-                            />
-                        </div>
-
-                        {!formData.is_production && (
-                            <Alert>
-                                <AlertCircle className="h-4 w-4" />
-                                <AlertDescription>
-                                    Sandbox mode is active. No real charges will be made.
-                                </AlertDescription>
-                            </Alert>
-                        )}
-                    </CardContent>
-                </Card>
-
-                {/* API Credentials */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>API Credentials</CardTitle>
-                        <CardDescription>
-                            Enter your {carrier.carrier} API credentials
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid gap-4">
-                            {carrier.carrier !== "SHIPPO" && (
-                                <div className="space-y-2">
-                                    <Label htmlFor={`${carrier.carrier}_client_id`}>Client ID (Shipping)</Label>
-                                    <Input
-                                        id={`${carrier.carrier}_client_id`}
-                                        name={`${carrier.carrier}_client_id`}
-                                        autoComplete="off"
-                                        value={formData.client_id || ""}
-                                        onChange={(e) => handleChange('client_id', e.target.value)}
-                                        placeholder="Enter client ID"
-                                    />
-                                </div>
-                            )}
-
-                            {carrier.carrier !== "SHIPPO" && (
-                                <div className="space-y-2">
-                                    <Label htmlFor={`${carrier.carrier}_client_secret`}>Client Secret (Shipping)</Label>
-                                    <div className="relative">
-                                        <Input
-                                            id={`${carrier.carrier}_client_secret`}
-                                            name={`${carrier.carrier}_client_secret`}
-                                            autoComplete="new-password"
-                                            type={showSecrets[carrier.carrier] ? "text" : "password"}
-                                            value={formData.client_secret || ""}
-                                            onChange={(e) => handleChange('client_secret', e.target.value)}
-                                            placeholder="Enter client secret"
-                                            className="pr-10"
-                                        />
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="absolute right-0 top-0 h-full"
-                                            onClick={() => setShowSecrets(prev => ({
-                                                ...prev,
-                                                [carrier.carrier]: !prev[carrier.carrier]
-                                            }))}
-                                        >
-                                            {showSecrets[carrier.carrier] ? (
-                                                <EyeOff className="h-4 w-4" />
-                                            ) : (
-                                                <Eye className="h-4 w-4" />
-                                            )}
-                                        </Button>
-                                    </div>
-                                </div>
-                            )}
-
-                            {carrier.carrier === "SHIPPO" && (
-                                <div className="space-y-2">
-                                    <Label htmlFor={`${carrier.carrier}_api_token`}>Shippo API Token</Label>
-                                    <div className="relative">
-                                        <Input
-                                            id={`${carrier.carrier}_api_token`}
-                                            name={`${carrier.carrier}_api_token`}
-                                            autoComplete="new-password"
-                                            type={showSecrets[carrier.carrier] ? "text" : "password"}
-                                            value={formData.api_key || ""}
-                                            onChange={(e) => handleChange('api_key', e.target.value)}
-                                            placeholder="shippo_test_..."
-                                            className="pr-10"
-                                        />
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="absolute right-0 top-0 h-full"
-                                            onClick={() => setShowSecrets(prev => ({
-                                                ...prev,
-                                                [carrier.carrier]: !prev[carrier.carrier]
-                                            }))}
-                                        >
-                                            {showSecrets[carrier.carrier] ? (
-                                                <EyeOff className="h-4 w-4" />
-                                            ) : (
-                                                <Eye className="h-4 w-4" />
-                                            )}
-                                        </Button>
-                                    </div>
-                                    <p className="text-xs text-muted-foreground">
-                                        Use your {formData.is_production ? 'Live' : 'Test'} token from the Shippo dashboard.
-                                    </p>
-                                </div>
-                            )}
-
-                            {carrier.carrier === "FEDEX" && (
-                                <>
-                                    <div className="space-y-2">
-                                        <Label htmlFor={`${carrier.carrier}_tracking_client_id`}>Tracking Client ID (Optional)</Label>
-                                        <Input
-                                            id={`${carrier.carrier}_tracking_client_id`}
-                                            name={`${carrier.carrier}_tracking_client_id`}
-                                            autoComplete="off"
-                                            value={formData.tracking_client_id || ""}
-                                            onChange={(e) => handleChange('tracking_client_id', e.target.value)}
-                                            placeholder="Enter tracking-specific client ID"
-                                        />
-                                        <p className="text-xs text-muted-foreground">
-                                            Use this if your tracking credentials are different from shipping
-                                        </p>
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <Label htmlFor={`${carrier.carrier}_tracking_client_secret`}>Tracking Client Secret (Optional)</Label>
-                                        <div className="relative">
-                                            <Input
-                                                id={`${carrier.carrier}_tracking_client_secret`}
-                                                name={`${carrier.carrier}_tracking_client_secret`}
-                                                autoComplete="new-password"
-                                                type={showSecrets[`${carrier.carrier}_TRACK`] ? "text" : "password"}
-                                                value={formData.tracking_client_secret || ""}
-                                                onChange={(e) => handleChange('tracking_client_secret', e.target.value)}
-                                                placeholder="Enter tracking-specific client secret"
-                                                className="pr-10"
-                                            />
-                                            <Button
-                                                type="button"
-                                                variant="ghost"
-                                                size="icon"
-                                                className="absolute right-0 top-0 h-full"
-                                                onClick={() => setShowSecrets(prev => ({
-                                                    ...prev,
-                                                    [`${carrier.carrier}_TRACK`]: !prev[`${carrier.carrier}_TRACK`]
-                                                }))}
-                                            >
-                                                {showSecrets[`${carrier.carrier}_TRACK`] ? (
-                                                    <EyeOff className="h-4 w-4" />
-                                                ) : (
-                                                    <Eye className="h-4 w-4" />
-                                                )}
-                                            </Button>
-                                        </div>
-                                    </div>
-                                </>
-                            )}
-
-                            {carrier.carrier !== "SHIPPO" && (
-                                <div className="space-y-2">
-                                    <Label htmlFor={`${carrier.carrier}_account_number`}>Account Number</Label>
-                                    <Input
-                                        id={`${carrier.carrier}_account_number`}
-                                        name={`${carrier.carrier}_account_number`}
-                                        autoComplete="off"
-                                        value={formData.account_number || ""}
-                                        onChange={(e) => handleChange('account_number', e.target.value)}
-                                        placeholder="Enter account number"
-                                    />
-                                </div>
-                            )}
-
-
-                            {carrier.carrier === "FEDEX" && (
-                                <div className="space-y-2">
-                                    <Label htmlFor="meter_number">Meter Number (Optional)</Label>
-                                    <Input
-                                        id="meter_number"
-                                        value={formData.meter_number || ""}
-                                        onChange={(e) => handleChange('meter_number', e.target.value)}
-                                        placeholder="Enter meter number (not required for modern API)"
-                                    />
-                                    <p className="text-xs text-muted-foreground">
-                                        Meter number is optional in recent FedEx REST API versions
-                                    </p>
-                                </div>
-                            )}
-
-                            <div className="space-y-2">
-                                <Label htmlFor="api_url">API URL</Label>
-                                <Input
-                                    id="api_url"
-                                    value={formData.api_url || ""}
-                                    onChange={(e) => handleChange('api_url', e.target.value)}
-                                    placeholder="https://api.carrier.com"
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    {formData.is_production ? "Production API URL" : "Sandbox API URL"}
-                                </p>
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Shipper Information */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Shipper Information</CardTitle>
-                        <CardDescription>
-                            Your company's shipping address and contact info
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid gap-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="shipper_name">Company Name</Label>
-                                <Input
-                                    id="shipper_name"
-                                    value={formData.shipper_name || ""}
-                                    onChange={(e) => handleChange('shipper_name', e.target.value)}
-                                    placeholder="Liv Well Research Labs"
-                                />
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="address_line1">Address Line 1</Label>
-                                <AddressAutocomplete
-                                    value={formData.shipper_address?.line1 || ""}
-                                    onChange={(val) => handleAddressChange('line1', val)}
-                                    onSelectAddress={(addr) => handleAddressChange(addr)}
-                                    placeholder="Start typing your address..."
-                                />
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="city">City</Label>
-                                    <Input
-                                        id="city"
-                                        value={formData.shipper_address?.city || ""}
-                                        onChange={(e) => handleAddressChange('city', e.target.value)}
-                                        placeholder="Pompano Beach"
-                                    />
-                                </div>
-
-                                <div className="space-y-2">
-                                    <Label htmlFor="state">State</Label>
-                                    <Input
-                                        id="state"
-                                        value={formData.shipper_address?.state || formData.shipper_address?.state_code || ""}
-                                        onChange={(e) => handleAddressChange('state', e.target.value.toUpperCase())}
-                                        placeholder="FL"
-                                        maxLength={2}
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-4">
-                                <div className="space-y-2">
-                                    <Label htmlFor="zip">ZIP Code</Label>
-                                    <Input
-                                        id="zip"
-                                        value={formData.shipper_address?.zip || formData.shipper_address?.postal_code || ""}
-                                        onChange={(e) => handleAddressChange('zip', e.target.value)}
-                                        placeholder="33069"
-                                    />
-                                </div>
-
-                                <div className="space-y-2 opacity-70">
-                                    <Label htmlFor="country">Country</Label>
-                                    <Input
-                                        id="country"
-                                        value="US"
-                                        readOnly
-                                        className="bg-muted cursor-not-allowed"
-                                    />
-                                </div>
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="shipper_phone">Phone</Label>
-                                <Input
-                                    id="shipper_phone"
-                                    value={formData.shipper_phone || ""}
-                                    onChange={(e) => handleChange('shipper_phone', e.target.value)}
-                                    placeholder="1234567890"
-                                />
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="shipper_email">Email</Label>
-                                <Input
-                                    id="shipper_email"
-                                    type="email"
-                                    value={formData.shipper_email || ""}
-                                    onChange={(e) => handleChange('shipper_email', e.target.value)}
-                                    placeholder="shipping@livwellresearch.com"
-                                />
-                            </div>
-                        </div>
-                    </CardContent>
-                </Card>
-
-                {/* Default Settings */}
-                <Card>
-                    <CardHeader>
-                        <CardTitle>Default Settings</CardTitle>
-                        <CardDescription>
-                            Default service and package type
-                        </CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="grid grid-cols-2 gap-4">
-                            <div className="space-y-2">
-                                <Label htmlFor="default_service_code">Default Service Code</Label>
-                                <Input
-                                    id="default_service_code"
-                                    value={formData.default_service_code || ""}
-                                    onChange={(e) => handleChange('default_service_code', e.target.value)}
-                                    placeholder={carrier.carrier === "UPS" ? "03 (Ground)" : "FDXG"}
-                                />
-                                <p className="text-xs text-muted-foreground">
-                                    {carrier.carrier === "UPS" && "UPS: 01=Next Day, 02=2nd Day, 03=Ground"}
-                                    {carrier.carrier === "FEDEX" && "FedEx: FDXG, FDXE, etc."}
-                                </p>
-                            </div>
-
-                            <div className="space-y-2">
-                                <Label htmlFor="default_package_type">Default Package Type</Label>
-                                <Input
-                                    id="default_package_type"
-                                    value={formData.default_package_type || ""}
-                                    onChange={(e) => handleChange('default_package_type', e.target.value)}
-                                    placeholder="02 (Package)"
-                                />
-                            </div>
-                        </div>
-
-                        {carrier.carrier === "SHIPPO" && (
-                            <>
-                                <Separator className="my-4" />
-                                <div className="space-y-4">
-                                    <h4 className="text-sm font-medium">Shippo Specific Settings</h4>
-                                    <div className="grid grid-cols-2 gap-4">
-                                        <div className="space-y-2">
-                                            <Label htmlFor="label_format">Default Label Format</Label>
-                                            <Select 
-                                                value={formData.config?.label_file_type || "PDF"} 
-                                                onValueChange={(val) => handleChange('config', { ...formData.config, label_file_type: val })}
-                                            >
-                                                <SelectTrigger id="label_format">
-                                                    <SelectValue placeholder="Select label format" />
-                                                </SelectTrigger>
-                                                <SelectContent>
-                                                    <SelectItem value="PDF">PDF (Letter Size)</SelectItem>
-                                                    <SelectItem value="PDF_4x6">PDF (Thermal 4x6)</SelectItem>
-                                                    <SelectItem value="ZPLII">ZPL (Thermal)</SelectItem>
-                                                    <SelectItem value="PNG">PNG Image</SelectItem>
-                                                </SelectContent>
-                                            </Select>
-                                            <p className="text-xs text-muted-foreground">
-                                                Choose PDF (Letter) for standard paper or PDF (Thermal 4x6)/ZPL for label printers.
-                                            </p>
-                                        </div>
-                                    </div>
-                                </div>
-                            </>
-                        )}
-                    </CardContent>
-                </Card>
-
-                {/* Save Button */}
-                <div className="flex justify-end">
-                    <Button
-                        onClick={() => handleSaveCarrier(formData)}
-                        disabled={saving}
-                        size="lg"
-                    >
-                        {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                        <Save className="mr-2 h-4 w-4" />
-                        Save {carrier.carrier} Settings
-                    </Button>
-                </div>
-            </div>
-        );
     };
 
     if (loading) {
@@ -684,7 +730,13 @@ const ShippingSettings = () => {
 
                 {carriers.map((carrier) => (
                     <TabsContent key={carrier.carrier} value={carrier.carrier}>
-                        <CarrierForm carrier={carrier} />
+                        <CarrierForm
+                            carrier={carrier}
+                            saving={saving}
+                            onSave={handleSaveCarrier}
+                            onToggleActive={toggleCarrierActive}
+                            onToggleProduction={toggleProduction}
+                        />
                     </TabsContent>
                 ))}
 
@@ -772,13 +824,30 @@ const ShippingDiagnostics = ({ carriers, onRefresh }: { carriers: CarrierSetting
                             <div key={c.carrier} className="flex items-center justify-between p-3 border rounded-lg bg-muted/30">
                                 <div>
                                     <h4 className="font-semibold">{c.carrier}</h4>
-                                    <div className="flex gap-2 mt-1">
+                                    <div className="flex flex-wrap gap-2 mt-1">
                                         <Badge variant={c.is_active ? "default" : "secondary"}>
                                             {c.is_active ? "Active" : "Inactive"}
                                         </Badge>
-                                        <Badge variant={c.api_key ? "outline" : "destructive"}>
-                                            {c.api_key ? `Token Present (${c.api_key.substring(0, 8)}...)` : "Token Missing"}
+                                        <Badge variant={c.is_production ? "destructive" : "outline"}>
+                                            {c.is_production ? "Production" : "Sandbox"}
                                         </Badge>
+                                        {c.carrier === "SHIPPO" ? (
+                                            <Badge variant={c.api_key ? "outline" : "destructive"}>
+                                                {c.api_key ? `Token Present (${c.api_key.substring(0, 8)}...)` : "Token Missing"}
+                                            </Badge>
+                                        ) : (
+                                            <Badge variant={c.client_id && c.client_secret ? "outline" : "destructive"}>
+                                                {c.client_id && c.client_secret
+                                                    ? `OAuth Ready (${c.client_id.substring(0, 8)}...)`
+                                                    : "Credentials Missing"}
+                                            </Badge>
+                                        )}
+                                        {c.account_number && (
+                                            <Badge variant="outline">Acct: ...{c.account_number.slice(-4)}</Badge>
+                                        )}
+                                        {c.api_url && (
+                                            <Badge variant="outline">{c.api_url}</Badge>
+                                        )}
                                     </div>
                                 </div>
                                 <Button variant="ghost" size="sm" onClick={onRefresh}>
